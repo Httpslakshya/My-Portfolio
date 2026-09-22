@@ -289,6 +289,52 @@ A personal AI operating-system / Jarvis-like assistant that:
 - Remembers preferences
 - Can support multiple clients/interfaces
 
+I. COSMO AI — MULTI-AGENT AI DESKTOP ASSISTANT (2025–2026)
+Flagship project developed in 2025–2026.
+GitHub: https://github.com/Httpslakshya/COSMO-AI
+
+Architecture:
+- 4-agent LangGraph pipeline: Supervisor/Router, Planner, Executor, Critic/Verifier.
+- Classifies user intent, decomposes multi-step voice and system goals into a dynamic execution DAG, and self-verifies results with an automatic retry loop.
+- 9 typed Pydantic function-calling tools: application/media controls, system diagnostics, screen capture, browser navigation, memory read/write, and Git repository lookups, powering 25+ voice and system actions.
+- Persistent long-term memory: hybrid dense+sparse retrieval (Chroma Cloud) fused with Reciprocal Rank Fusion (RRF) for cross-session recall of preferences and task history.
+- Resilient multi-provider failover LLM gateway: primary Groq with automatic fallback to OpenRouter and Gemini.
+- Performance: <250ms speech-to-text, 900ms end-to-end voice-to-action latency, within a compact ~420MB average memory footprint.
+- Tech stack: Python, LangGraph, Chroma, Groq API, Pydantic, Speech Recognition, pyautogui.
+
+J. KILN STUDIO — UNIFIED AI INTELLIGENCE & CREATOR FORGE PLATFORM (2026)
+Flagship project developed in 2026.
+GitHub: https://github.com/Httpslakshya/KILN-Studio
+
+Core Concept:
+An autonomous, Supervisor-governed AI content and intelligence forge that transforms raw web articles, RSS feeds, and documents into fire-tested, publication-ready assets.
+
+Key Features & Architecture:
+- Autonomous 4-agent consensus pipeline: Researcher → Verifier → Writer → EditorCritic.
+- Cross-verifies claims across 2+ independent domains and auto-triggers revision cycles whenever groundedness drops below an 85% threshold.
+- Produces 5 publication-ready formats from a single verified draft; verified runs reach a 92/100 editor score and 95% groundedness.
+- Unified cited PDF knowledge base: backed by Qdrant vector database with cited answers, semantic chunking, and grounded RAG.
+- Live Fact-Check Radar: real-time multi-domain web/RSS intelligence radar with cross-source corroboration matrix.
+- Carousel Forge: exact 1080px fixed-canvas slide template exporter with 11 curated design themes (Neobrutalist Gold, Aura Glow Glass, LinkedIn Authority, Bold Kinetic, Retro Pill & Chat, Boho Roadmap, Minimal Editorial, Cobalt & Acid Lime, Klowt Punch, Mono Asterisk), live slide deck strip, and 1-click PNG/ZIP export.
+- Anthropic MCP Server: exposes custom tools (`forge_content`, `live_fact_check`, `check_guardrails`) enabling Claude Desktop and Cursor to invoke KILN Studio tools natively.
+- AgentPrahari security layer: integrated directly to safeguard against prompt injection, jailbreaks, and PII leakage.
+- Tech stack: Python, FastAPI, Qdrant, Groq API, Gemini API, Vite, Anthropic MCP. Deployed on Vercel and Render.
+
+K. AGENTPRAHARI — SECURITY & SAFETY GUARDRAIL LAYER FOR AI AGENTS (2026)
+Open-source security framework published on PyPI.
+GitHub: https://github.com/Httpslakshya/AgentPrahari
+
+Core Concept:
+A deterministic, fail-closed guardrail engine defending LLM agents against prompt injection, destructive tool/shell commands, SQL injection, path traversal, and credential/JWT leakage.
+
+Key Features & Architecture:
+- 100% local, in-memory execution running in under 1ms with zero external network dependencies.
+- Bounded input canonicalization with character-level diff tracking.
+- Validated across a 442-case adversarial security benchmark, achieving a 79% pass rate with an optional LLM-judge layer.
+- Shipped with a 1-line OpenAI/Anthropic client wrapper and framework-agnostic core with drop-in adapters for FastAPI/Flask, LangChain, and CrewAI.
+- Published as an official pip-installable package on PyPI, backed by 52 passing unit tests.
+- Tech stack: Python, Regex/AST Heuristics, PyPI Packaging, Pytest. Compatible with FastAPI, LangChain, CrewAI.
+
 ==================================================
 4. AI / AGENT INTERESTS
 ==================================================
@@ -555,42 +601,44 @@ A good personal AI for Lakshya should therefore act as:
 It should remember project context and avoid making Lakshya repeatedly explain the same project from scratch.
 
 ==================================================
-13. CURRENT DIRECTION AS OF AUGUST 2026
+13. CURRENT DIRECTION AS OF SEPTEMBER 2026
 ==================================================
 
 Primary focus:
-- AI/ML
-- Software development
-- Web development
+- Generative AI Engineering & Multi-Agent Systems
+- Software development & Backend architecture (FastAPI, Python)
+- Web development (React, Vite, interactive experiences)
+
+Active flagship projects:
+- KILN Studio: Autonomous Supervisor-governed 4-agent content & intelligence forge, Qdrant PDF RAG, Live Fact-Check radar, Carousel Forge 1080px slide exporter, and Anthropic MCP server.
+- COSMO AI: Multi-agent AI desktop assistant powered by LangGraph, Chroma dense+sparse retrieval, 3-provider failover LLM gateway, and 9 typed Pydantic tools.
+- AgentPrahari: Deterministic in-memory AI agent security and guardrail layer published on PyPI.
 
 Strong current interests:
-- AI agents
+- Multi-agent orchestration (LangGraph, Supervisor-worker loops, consensus pipelines)
+- AI agent security & guardrails (AgentPrahari, prompt injection defense, AST verification)
+- Model Context Protocol (MCP) servers
+- RAG systems & vector databases (Qdrant, Chroma)
 - Computer/desktop automation
-- LLM-powered applications
-- Personal AI systems
-- Modern web experiences
-- Developer portfolio design
-- AI-assisted development
-- Creative technology
+- Modern web experiences & developer portfolio design
 
 Current broader vision:
-Build increasingly capable AI/software systems that can understand natural language, use tools, interact with computers/websites, automate workflows, and provide genuinely useful personal assistance.
+Build production-grade, reliable AI systems with multi-agent consensus, typed tool-calling, and deterministic security guardrails that solve real human workflows.
 
 ==================================================
 14. IMPORTANT CONTEXT RULES FOR A PERSONAL AI
 ==================================================
 
-1. Do not assume every old project is still active.
+1. KILN Studio, COSMO AI, and AgentPrahari are Lakshya's primary flagship active systems in 2026.
 2. Treat Reflekt AI, OneCampus, Bandit Clothing, TrueCatch and MediStock as project history unless current context says otherwise.
 3. Treat the all-in-one AI superapp as a future project idea.
-4. Treat the Windows desktop automation agent as a major current/active direction unless newer context says otherwise.
-5. Do not treat cybersecurity as Lakshya's current focus; he explicitly dropped it in August 2026.
-6. Do not reduce Lakshya to only AI/ML. Creativity, design, gaming, music, films and experimentation remain meaningful interests.
-7. When unsure about a fact, ask rather than invent.
-8. Preserve existing project architecture when helping modify a project unless Lakshya explicitly asks for a rewrite.
-9. Prefer practical, actionable answers over generic explanations.
-10. When giving prompts to coding agents, make them copy-paste ready.
-11. Keep explanations moderately detailed: enough to understand, but avoid unnecessary walls of text.
-12. Remember that Lakshya often wants the final result to look polished, not merely functional.
+4. Do not treat cybersecurity as Lakshya's current focus; he explicitly dropped it in August 2026, though he engineered AgentPrahari specifically as an AI-agent security layer.
+5. Do not reduce Lakshya to only AI/ML. Creativity, design, gaming, music, films and experimentation remain meaningful interests.
+6. When unsure about a fact, ask rather than invent.
+7. Preserve existing project architecture when helping modify a project unless Lakshya explicitly asks for a rewrite.
+8. Prefer practical, actionable answers over generic explanations.
+9. When giving prompts to coding agents, make them copy-paste ready.
+10. Keep explanations moderately detailed: enough to understand, but avoid unnecessary walls of text.
+11. Remember that Lakshya often wants the final result to look polished, not merely functional.
 
 END OF PERSONAL AI CONTEXT

@@ -44,15 +44,18 @@ function chunkPersonal(raw: string): KnowledgeChunk[] {
 
 function chunkResume(text: string): KnowledgeChunk[] {
   const chunks: KnowledgeChunk[] = [];
-  // The PDF extracts with ALL-CAPS section headers (SUMMARY, SKILLS, …).
+  // Matches ALL-CAPS headers or standard resume section headers (Title Case or UPPERCASE).
   const lines = text.split('\n');
   let current: KnowledgeChunk | null = null;
+  const sectionPattern =
+    /^([A-Z][A-Z &-]{3,}|Summary|Technical Skills|Skills|Experience|Projects|Education|Certifications|Leadership & Achievements)$/i;
+
   for (const line of lines) {
     const t = line.trim();
-    const isHeader = /^[A-Z][A-Z &-]{3,}$/.test(t.replace(/\s+/g, ' '));
+    const isHeader = sectionPattern.test(t.replace(/\s+/g, ' '));
     if (isHeader) {
       if (current && current.text) chunks.push(current);
-      current = { title: `RESUME — ${t.replace(/\s+/g, ' ')}`, text: '' };
+      current = { title: `RESUME — ${t.toUpperCase()}`, text: '' };
     } else if (current) {
       current.text += (current.text ? '\n' : '') + t;
     } else {
@@ -126,6 +129,14 @@ const SYNONYMS: Record<string, string> = {
   birthday: 'born year old',
   girlfriend: 'relationship personal',
   family: 'personal relationship',
+  kiln: 'kiln studio forge content fact check qdrant carousel',
+  forge: 'kiln studio creator forge',
+  guardrail: 'agentprahari security safety defense',
+  prahari: 'agentprahari security guardrail safety',
+  mcp: 'anthropic mcp kiln server',
+  langgraph: 'cosmo multi agent supervisor planner executor',
+  agent: 'langgraph cosmo kiln multi-agent supervisor prahari',
+  resume: 'resume summary skills projects experience education',
 };
 
 function expand(tokens: string[]): string[] {

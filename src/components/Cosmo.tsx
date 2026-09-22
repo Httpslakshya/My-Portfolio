@@ -90,7 +90,7 @@ function CosmoText({ text }: { text: string }) {
 
 const QUICK_ACTIONS = [
   'Who is Lakshya?',
-  'Tell me about DocMind',
+  'Tell me about KILN Studio',
   'What can you do?',
   'How’s his chess?',
   'Show my best projects',
@@ -634,14 +634,21 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
           }
 
           case 'projects': {
-            const scanningDoc = caseProject?.id === 'docmind';
-            tl.call(() => { setThought(scanningDoc ? 'scanning documents…' : 'examining build…'); setBaseCycle('thinking'); })
+            const isKiln = caseProject?.id === 'kiln';
+            const isPrahari = caseProject?.id === 'prahari';
+            tl.call(() => {
+              setThought(isKiln ? 'forging intelligence…' : isPrahari ? 'intercepting threats…' : 'examining build…');
+              setBaseCycle('thinking');
+            })
               .to(avatar, { scale: 1.05, duration: 0.55, ease: 'sine.inOut' })
               .to(avatar, { x: -14, duration: 0.6, ease: 'sine.inOut' })
               .call(() => flashPose('look-right', 800))
               .to(avatar, { x: 14, duration: 0.65, ease: 'sine.inOut' })
               .to(avatar, { x: 0, duration: 0.5, ease: 'sine.inOut' })
-              .call(() => { setThought(scanningDoc ? 'documents indexed.' : 'interesting system.'); flashPose('point', 800); })
+              .call(() => {
+                setThought(isKiln ? 'consensus verified.' : isPrahari ? '0 threats detected.' : 'interesting system.');
+                flashPose('point', 800);
+              })
               .to({}, { duration: 0.9 });
             if (Math.random() < 0.3) {
               tl.call(() => { setThought('wait — how does this work?'); flashPose('confused', 1200); }).to({}, { duration: 1.2 });

@@ -115,7 +115,7 @@ export default function Projects() {
             </h2>
           </div>
           <p className="section-note">
-            Five builds — three of them AI-powered. Open one for the full case study, or trace a
+            Five builds — four of them AI-powered. Open one for the full case study, or trace a
             technology through the index below.
           </p>
         </div>

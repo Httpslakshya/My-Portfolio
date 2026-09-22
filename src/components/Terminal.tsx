@@ -294,11 +294,11 @@ export default function Terminal({
         await print([
           line('sys', 'PROCESSES — lakshya.os'),
           out('  PID  PROCESS              CPU   STATUS'),
-          out('  001  rag-service          12%   healthy'),
-          out('  002  cosmo-voice-loop      8%   listening'),
+          out('  001  kiln-consensus       12%   verified (95%)'),
+          out('  002  cosmo-voice-loop      8%   listening (4 agents)'),
           out('  003  reflekt-prompts       5%   shipping'),
           out('  004  malwa-express        23%   rendering frames'),
-          out('  005  medistock-watch       3%   stable'),
+          out('  005  agent-prahari         0%   active / fail-closed'),
           out('  006  chai-scheduler        1%   brewing'),
           dim('  load average: curious, focused, shipping'),
         ]);

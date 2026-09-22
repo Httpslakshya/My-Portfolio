@@ -760,8 +760,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
+  background: var(--panel);
 }
 
 /* Inspection lens — circle reveals the alternate screen */
@@ -794,8 +795,8 @@
 .lens-inner img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
 }
 
 .lens-hint {

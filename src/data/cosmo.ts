@@ -155,21 +155,23 @@ const BRAIN: Brain[] = [
       `I'm COSMO — Lakshya's personal AI assistant and mascot. I live inside this portfolio, keep his verified facts, and play defense on the chess board downstairs. What would you like to know?`,
   },
   {
-    keys: ['docmind'],
+    keys: ['kiln', 'kiln studio', 'forge', 'creator forge'],
     answer: () => {
-      const p = projects.find((x) => x.id === 'docmind')!;
-      return `DocMind turns PDFs into queryable knowledge — a RAG-oriented document workflow for chat, search, summaries and insight extraction. Built with ${p.stack.join(', ')}.`;
+      const p = projects.find((x) => x.id === 'kiln')!;
+      return `KILN Studio is Lakshya's autonomous 4-agent content & intelligence forge. A Supervisor coordinates Researcher → Verifier → Writer → Editor to cross-verify claims across domains, paired with a Qdrant-backed cited PDF knowledge base, live fact-checking, Carousel Forge slide exporter, and Anthropic MCP server. Built with ${p.stack.join(', ')}.`;
     },
   },
   {
-    keys: ['cosmo ai', 'yourself', 'mascot'],
-    answer: () =>
-      'There’s me — COSMO, the assistant — and COSMO AI the project: Lakshya’s desktop voice assistant for system automation. We are related. Do not confuse us, he gets protective.',
+    keys: ['prahari', 'agentprahari', 'guardrail', 'guardrails', 'security'],
+    answer: () => {
+      const p = projects.find((x) => x.id === 'prahari')!;
+      return `AgentPrahari is Lakshya's open-source deterministic guardrail engine for AI agents, published on PyPI. It defends LLMs against prompt injection, destructive tool commands, and credential leakage in under 1ms locally in-memory, validated across 442 adversarial cases with 52 unit tests. Built with ${p.stack.join(', ')}.`;
+    },
   },
   {
-    keys: ['medistock'],
+    keys: ['cosmo ai', 'yourself', 'mascot', 'desktop assistant'],
     answer: () =>
-      `MediStock is his medicine-inventory system — stock, expiry and threshold tracking plus symptom-based discovery, built for real clinic workflows with React and JavaScript.`,
+      'There’s me — COSMO, the assistant mascot inside this portfolio — and COSMO AI the project: Lakshya’s 4-agent voice desktop assistant (Supervisor, Planner, Executor, Critic via LangGraph) with 9 typed Pydantic tools, Chroma long-term memory, and a 3-provider failover gateway. We are related. Do not confuse us, he gets protective.',
   },
   {
     keys: ['reflekt'],
@@ -184,7 +186,7 @@ const BRAIN: Brain[] = [
   {
     keys: ['project', 'best', 'work', 'built', 'portfolio work'],
     answer: () =>
-      `Five shipped systems, three of them AI-powered: ${projects
+      `Five shipped systems, four of them AI-powered: ${projects
         .map((p) => p.name)
         .join(', ')}. Ask me about any one by name and I'll give you the briefing.`,
   },

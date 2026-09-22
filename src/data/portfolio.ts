@@ -58,38 +58,69 @@ export const profile = {
   heroSignals: ['PYTHON', 'AI / ML', 'BACKEND', 'AUTOMATION'],
   /** Flavor lines for the hero “system log” card — cycled with a scramble effect. */
   systemLog: [
-    'indexing 1,284 document chunks',
-    'rag-service → deploy stable',
-    'training recommender · epoch 14/20',
-    'prompt-drift eval: passed',
-    'cosmo · online — streak: 15',
-    'agent tool-call latency: 212ms',
+    'kiln-forge → consensus verified (95%)',
+    'agent-prahari · 0 threat vectors detected',
+    'qdrant · cited pdf knowledge base indexed',
+    'cosmo · 4-agent dag active (latency: 212ms)',
+    'carousel-forge · 1080px export ready',
+    'failover gateway: groq · gemini · openrouter',
   ],
 } as const;
 
 export const projects: Project[] = [
   {
-    id: 'docmind',
-    name: 'DocMind',
-    label: 'AI DOCUMENT INTELLIGENCE',
+    id: 'prahari',
+    name: 'AgentPrahari',
+    label: 'AI AGENT SECURITY & GUARDRAILS',
+    status: 'AI SYSTEM',
+    accent: 'phosphor',
+    description:
+      'A deterministic, fail-closed guardrail engine defending LLM agents against prompt injection, destructive commands, and credential leakage in under 1ms.',
+    problem:
+      'LLM agents are susceptible to indirect prompt injection, jailbreaks, data poisoning, and unauthorized system tool execution, risking sensitive infrastructure.',
+    approach:
+      'A multi-layered local security engine combining bounded input canonicalization, AST & regex heuristics, and fail-closed policies that intercept threats in-memory before tools run.',
+    highlights: [
+      'Sub-millisecond execution (<1ms) running 100% locally in-memory with zero network latency',
+      'Deterministic defense against prompt injection, destructive shell commands, SQL injection, and credential/JWT leakage',
+      'Validated across a 442-case adversarial security benchmark with a 79% pass rate',
+      'Shipped as an official pip-installable PyPI package backed by 52 passing unit tests',
+      '1-line drop-in client wrapper compatible with FastAPI, Flask, LangChain, and CrewAI',
+      'Interactive live threat interceptor dashboard deployed on Vercel',
+    ],
+    stack: ['Python', 'FastAPI', 'Regex/AST Heuristics', 'PyPI Packaging', 'Pytest', 'Vercel'],
+    role: 'Architecture, security research, open-source author',
+    year: '2026',
+    github: 'https://github.com/Httpslakshya/AgentPrahari',
+    image: '/projects/prahari-home.webp',
+    hoverImage: '/projects/prahari-alt.webp',
+  },
+  {
+    id: 'kiln',
+    name: 'KILN Studio',
+    label: 'AI INTELLIGENCE & CREATOR FORGE',
     status: 'AI SYSTEM',
     accent: 'signal',
     description:
-      'Turns any PDF into an intelligent knowledge base for chat, search, summaries, and insight extraction.',
-    problem: 'Useful information is buried in lengthy technical documents.',
+      'An autonomous 4-agent content & intelligence forge that transforms raw web data and documents into publication-ready assets with real-time fact-checking and safety guardrails.',
+    problem:
+      'AI content generation suffers from hallucinations, ungrounded claims, and prompt injection vulnerabilities, while manual research-to-publish workflows across formats are fragmented and tedious.',
     approach:
-      'A RAG-oriented document workflow makes complex PDFs conversational and searchable — retrieval first, generation second.',
+      'A Supervisor-governed 4-agent consensus loop (Researcher → Verifier → Writer → Editor) cross-verifies claims across 2+ independent domains, auto-triggers revisions below 85% groundedness, and couples a Qdrant-backed cited PDF knowledge base with live fact-checking and AgentPrahari guardrails.',
     highlights: [
-      'Document ingestion → chunking → embedding → retrieval pipeline',
-      'Grounded chat answers with source context',
-      'Summary and insight extraction on demand',
+      'Autonomous 4-Agent consensus pipeline (Researcher, Verifier, Writer, EditorCritic) with closed-loop supervisor, reaching 95% groundedness and 92/100 editor score',
+      'Cited PDF knowledge base backed by Qdrant vector database for semantic retrieval and source-grounded answers',
+      'Real-time live fact-check radar with cross-source corroboration across multiple independent web domains',
+      'Carousel Forge slide template exporter with 11 curated design themes and 1080px fixed-canvas export',
+      'Anthropic MCP server (forge_content, live_fact_check, check_guardrails) for direct usage in Claude Desktop and Cursor',
+      'AgentPrahari security guardrail integration providing in-memory defense against prompt injection and PII leakage',
     ],
-    stack: ['Python', 'RAG', 'LLM APIs', 'PDF processing'],
-    role: 'Design, engineering, end-to-end build',
-    year: '2025',
-    github: 'https://github.com/Httpslakshya/DocMind',
-    image: '/projects/docmind-home.webp',
-    hoverImage: '/projects/docmind-login.webp',
+    stack: ['Python', 'FastAPI', 'Qdrant', 'Groq API', 'Gemini API', 'Vite', 'Anthropic MCP'],
+    role: 'Architecture, agent design, full-stack engineering',
+    year: '2026',
+    github: 'https://github.com/Httpslakshya/KILN-Studio',
+    image: '/projects/kiln-home.webp',
+    hoverImage: '/projects/kiln-carousel.webp',
   },
   {
     id: 'cosmo',
@@ -115,29 +146,6 @@ export const projects: Project[] = [
     github: 'https://github.com/Httpslakshya/COSMO-AI',
     image: '/projects/cosmo-home.webp',
     hoverImage: '/projects/cosmo-alt.webp',
-  },
-  {
-    id: 'medistock',
-    name: 'MediStock',
-    label: 'HEALTHCARE OPERATIONS',
-    status: 'SHIPPED',
-    accent: 'phosphor',
-    description:
-      'A practical medicine inventory system for tracking stock, expiries, and vital information.',
-    problem: 'Manual medicine tracking makes stock visibility and expiry management difficult.',
-    approach:
-      'A focused dashboard combines inventory operations with symptom-based discovery — utility over decoration.',
-    highlights: [
-      'Stock, expiry and threshold tracking in one view',
-      'Symptom-based medicine discovery flow',
-      'Designed for real clinic workflows, not demos',
-    ],
-    stack: ['React', 'JavaScript', 'UI/UX', 'Local persistence'],
-    role: 'Product design, frontend engineering',
-    year: '2024',
-    github: 'https://github.com/Httpslakshya/MediStock',
-    image: '/projects/medistock-home.webp',
-    hoverImage: '/projects/medistock-login.webp',
   },
   {
     id: 'reflekt',
@@ -191,51 +199,50 @@ export const skillAreas: SkillArea[] = [
   {
     name: 'AI / ML',
     icon: 'sparkles',
-    description: 'Applied intelligence — retrieval systems, LLM products, and model-driven features that ship.',
-    tools: ['RAG', 'LLM APIs', 'embeddings', 'scikit-learn'],
+    description: 'Applied intelligence — multi-agent systems, RAG pipelines, and reliable LLM architectures.',
+    tools: ['LangGraph', 'Multi-Agent', 'RAG', 'Qdrant / Chroma', 'Function Calling'],
   },
   {
     name: 'Python',
     icon: 'code',
-    description: 'The core language — for AI workflows, APIs, automation, and everything in between.',
-    tools: ['FastAPI', 'asyncio', 'PyTorch', 'tooling'],
+    description: 'The core language — for AI workflows, APIs, automation, and PyPI-packaged libraries.',
+    tools: ['FastAPI', 'Pydantic', 'asyncio', 'PyPI Packaging', 'pytest'],
   },
   {
     name: 'Backend',
     icon: 'server',
-    description: 'Service architecture and APIs that stay fast, testable, and boring in production.',
-    tools: ['FastAPI', 'Flask', 'REST', 'PostgreSQL'],
+    description: 'Service architecture, MCP servers, and APIs that stay fast, typed, and resilient.',
+    tools: ['FastAPI', 'Flask', 'REST APIs', 'MCP Servers', 'PostgreSQL'],
   },
   {
     name: 'Automation',
     icon: 'zap',
-    description: 'Turning repetitive operations into reliable flows that run without supervision.',
-    tools: ['scripting', 'schedulers', 'OS tooling', 'workflows'],
+    description: 'Turning complex multi-step workflows into autonomous loops with deterministic guardrails.',
+    tools: ['LangGraph DAGs', 'AgentPrahari', 'OS tooling', 'workflows'],
   },
   {
     name: 'Data',
     icon: 'database',
-    description: 'Retrieval, structured information, and the decision systems built on top of them.',
-    tools: ['SQL', 'pandas', 'vector stores', 'pipelines'],
+    description: 'Retrieval, hybrid dense+sparse vector search, and grounded context pipelines.',
+    tools: ['Qdrant', 'Chroma', 'RRF fusion', 'SQL', 'pipelines'],
   },
   {
     name: 'Interfaces',
     icon: 'layout',
-    description: 'Product-minded frontends for technical systems — clear, quick, and honest.',
-    tools: ['React', 'TypeScript', 'GSAP', 'Tailwind'],
+    description: 'Product-minded frontends for technical systems — clear, quick, and tactile.',
+    tools: ['React', 'TypeScript', 'Vite', 'Tailwind', 'GSAP'],
   },
 ];
 
 /** What Lakshya is actively exploring — shown in the “now exploring” strip. */
 export const exploring = [
-  'LLM agents',
-  'RAG pipelines',
-  'LangGraph',
-  'fine-tuning',
-  'vector search',
-  'eval harnesses',
-  'MCP servers',
-  'voice interfaces',
+  'Multi-agent consensus',
+  'Anthropic MCP servers',
+  'Agent guardrails & security',
+  'LangGraph execution DAGs',
+  'Qdrant vector search',
+  'RRF hybrid retrieval',
+  'Failover LLM gateways',
 ];
 
 export const journey: JourneyEntry[] = [
@@ -243,32 +250,32 @@ export const journey: JourneyEntry[] = [
     period: 'NOW',
     title: 'Python Developer · AI Engineer',
     detail:
-      'Building intelligent applications, APIs, automation workflows, and product experiences where AI adds practical value.',
+      'Building multi-agent systems, creator tools, automation workflows, and guardrail engines where AI adds reliable value.',
     current: true,
   },
   {
-    period: '2023 — NOW',
-    title: 'Independent builder',
+    period: '2024 — NOW',
+    title: 'Freelance Web Developer',
     detail:
-      'Shipped web products, hackathon concepts, and user-focused interfaces — learning to turn an idea into an end-to-end experience.',
+      'Shipping responsive, mobile-first client applications with REST APIs, payment integrations, and end-to-end delivery.',
   },
   {
-    period: '2022 — NOW',
-    title: 'B.Tech, Computer Science',
-    detail: 'Swami Vivekanand College of Engineering — the formal base under the self-taught systems work.',
+    period: '2023 — 2027',
+    title: 'B.Tech, Computer Science Engineering',
+    detail: 'Swami Vivekanand College of Engineering — core systems foundation, data structures, and Generative AI research.',
   },
 ];
 
 export const education = {
-  period: '2022 — NOW',
-  degree: 'B.Tech, Computer Science',
+  period: '2023 — 2027',
+  degree: 'B.Tech, Computer Science Engineering',
   school: 'Swami Vivekanand College of Engineering',
 };
 
 export const telemetry = [
   { value: 3, suffix: '+', label: 'YEARS BUILDING' },
   { value: 5, suffix: '', label: 'SYSTEMS SHIPPED' },
-  { value: 3, suffix: '', label: 'AI-POWERED' },
+  { value: 4, suffix: '', label: 'AI-POWERED' },
 ];
 
 export const sections = [
