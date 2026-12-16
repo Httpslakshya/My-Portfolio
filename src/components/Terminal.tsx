@@ -11,6 +11,7 @@ import {
 } from '../data/portfolio';
 import { openCosmo } from './Cosmo';
 import { cosmoRuntime, currentPose } from '../services/cosmoAnimation';
+import { useUI } from '../lib/uiContext';
 
 type LineKind = 'in' | 'out' | 'sys' | 'err' | 'ok' | 'dim' | 'accent' | 'link';
 interface Line {
@@ -42,6 +43,7 @@ export default function Terminal({
   onClose: () => void;
   onCommandConsumed: () => void;
 }) {
+  const { openRoom } = useUI();
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +89,8 @@ export default function Terminal({
     experience: 'trajectory',
     education: 'formal base',
     open: 'jump to a section',
+    room: 'enter interactive 3d studio',
+    '3d': 'enter interactive 3d studio',
     contact: 'channels',
     github: 'open github',
     linkedin: 'open linkedin',
@@ -132,7 +136,9 @@ export default function Terminal({
           out('  education        the formal base'),
           out('  stack            the short version'),
           dim('  ── navigation ──'),
-          out('  open <section>   work · capabilities · journey · playground · contact'),
+          out('  open <section>   work · capabilities · journey · playground · contact · room'),
+          dim('  ── 3d space ──'),
+          out('  room (or 3d)     step into the interactive 3d cutaway room'),
           dim('  ── links ──'),
           out('  github · linkedin · resume · contact'),
           dim('  ── fun & system ──'),
@@ -234,10 +240,23 @@ export default function Terminal({
           contact: 'contact',
           home: 'home',
           top: 'home',
+          room: '__room__',
+          '3d': '__room__',
+          '3d-room': '__room__',
+          studio: '__room__',
         };
         const target = map[rest];
+        if (target === '__room__') {
+          await print([line('ok', 'entering 3d cutaway room →')]);
+          await sleep(320);
+          if (mountedRef.current) {
+            onClose();
+            window.setTimeout(() => openRoom(), 90);
+          }
+          break;
+        }
         if (!target) {
-          await print([line('err', `unknown section "${rest}". try: work, capabilities, journey, playground, contact`)]);
+          await print([line('err', `unknown section "${rest}". try: work, capabilities, journey, playground, contact, room`)]);
           break;
         }
         await print([line('ok', `navigating → ${target} …`)]);
@@ -443,7 +462,23 @@ export default function Terminal({
         break;
 
       case 'ls':
-        await print([out('about.txt   projects/   skills.txt   resume.pdf   secrets/')]);
+        await print([out('about.txt   projects/   skills.txt   3d-room/   resume.pdf   secrets/')]);
+        break;
+
+      case 'room':
+      case '3d':
+      case '3d-room':
+      case 'studio':
+        await print([
+          line('sys', 'LAKSHYA.OS // 3D SPACE'),
+          out('mounting dark cutaway room — pc workstation, chess table, vinyl turntable & cosmo.'),
+          line('ok', 'entering interactive 3d room →'),
+        ]);
+        await sleep(320);
+        if (mountedRef.current) {
+          onClose();
+          window.setTimeout(() => openRoom(), 90);
+        }
         break;
 
       case 'cat':
@@ -512,7 +547,7 @@ export default function Terminal({
         await print([
           line('sys', 'LAKSHYA.OS [version 4.0.0]'),
           line('dim', '(c) lakshya dharkar — all signals reserved.'),
-          line('out', "Type 'help' to list commands."),
+          line('out', "Type 'help' for commands or 'room' to enter the 3D studio."),
           line('dim', ''),
         ]);
         if (pendingCommand && mountedRef.current) {
@@ -614,7 +649,7 @@ export default function Terminal({
     }
   };
 
-  const quick = ['help', 'projects', 'skills', 'neofetch', 'ai'];
+  const quick = ['help', 'projects', 'skills', 'room', 'neofetch', 'ai'];
 
   return (
     <div

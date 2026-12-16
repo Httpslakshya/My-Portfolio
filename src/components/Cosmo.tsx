@@ -192,6 +192,7 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
   const posRef = useRef({ x: 0, y: 0 });
   const openRef = useRef(false);
   openRef.current = open;
+  const suppressClickRef = useRef(false);
 
   const homePos = () => {
     const pad = dockRef.current?.querySelector<HTMLElement>('.cosmo-pad');
@@ -1060,6 +1061,10 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
         mascot.classList.remove('is-dragging');
         gsap.to(avatar, { rotation: 0, duration: 0.5, ease: 'sine.out' });
         if (drag.moved) {
+          suppressClickRef.current = true;
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 120);
           // Nothing meaningful under him — he loses his footing and falls.
           if (
             !supportedDrop(posRef.current.x + AV.w / 2, posRef.current.y + AV.h / 2)
@@ -1093,8 +1098,6 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
             gsap.delayedCall(1.2, () => runZoneScript(dropZone.zone, dropZone.rect));
           }
           scheduleDecide(9, 16);
-        } else {
-          setOpen((v) => !v);
         }
       };
       if (fine && !reduced) {
@@ -1531,7 +1534,9 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
             { y: 14, autoAlpha: 0, duration: 0.35, stagger: 0.04, ease: 'power3.out' },
             0.12
           );
-        inputRef.current?.focus({ preventScroll: true });
+        if (window.matchMedia('(pointer: fine)').matches) {
+          inputRef.current?.focus({ preventScroll: true });
+        }
       } else {
         gsap.to(panel, { y: 18, scale: 0.97, autoAlpha: 0, duration: 0.25, ease: 'power2.in' });
       }
@@ -1716,9 +1721,18 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
           Hidden until the boot sequence's final beat materializes him. */}
       <button
         ref={mascotRef}
+        type="button"
         className={`cosmo-mascot is-${state} ${booted ? '' : 'is-booting'}`}
         style={roomOpen ? { display: 'none' } : undefined}
+        onClick={() => {
+          if (suppressClickRef.current) {
+            suppressClickRef.current = false;
+            return;
+          }
+          setOpen((v) => !v);
+        }}
         aria-label={open ? 'Close COSMO chat' : 'Open COSMO chat'}
+        aria-expanded={open}
         data-cursor={open ? 'Close' : 'COSMO'}
       >
         <span

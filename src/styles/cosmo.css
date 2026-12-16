@@ -759,11 +759,40 @@
     bottom: 0;
     left: 0;
     width: 100%;
-    max-height: calc(100dvh - 90px);
-    height: min(72dvh, 560px);
+    max-height: calc(100dvh - 68px);
+    height: min(76dvh, 580px);
     border-left: 0;
     border-right: 0;
     border-bottom: 0;
+    border-top: 1px solid rgba(196, 249, 107, 0.48);
+    border-radius: 14px 14px 0 0;
+  }
+
+  .cosmo-panel header button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .cosmo-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 0 12px 10px;
+  }
+
+  .cosmo-quick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cosmo-quick button {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 6px 10px;
+  }
+
+  .cosmo-panel form {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
   .cosmo-notice {

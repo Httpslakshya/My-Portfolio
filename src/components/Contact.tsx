@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGSAP } from '@gsap/react';
-import { ArrowUp, ArrowUpRight, Check, Copy, Download, Github, Linkedin, Send } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Box, Check, Copy, Download, Github, Linkedin, Send } from 'lucide-react';
 import {
   gsap,
   SCRAMBLE_CHARS,
@@ -12,8 +12,10 @@ import {
 } from '../lib/motion';
 import { profile } from '../data/portfolio';
 import { makeMagnetic } from '../lib/motion';
+import { useUI } from '../lib/uiContext';
 
 export default function Contact() {
+  const { openRoom } = useUI();
   const rootRef = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
@@ -119,16 +121,46 @@ export default function Contact() {
               </div>
             </div>
           </div>
+
+          <div className="room-callout" data-reveal>
+            <div className="room-callout-copy">
+              <span className="room-callout-kicker">
+                <Box size={13} /> INTERACTIVE 3D WORKSPACE
+              </span>
+              <strong>Step inside the 3D Cutaway Room.</strong>
+              <p>
+                Finished scrolling the 2D showcase? Orbit Lakshya’s dark studio in 3D, play chess with COSMO,
+                inspect systems on the monitors, and spin vinyls on the gramophone.
+              </p>
+            </div>
+            <button type="button" className="button room-callout-btn" onClick={openRoom} data-cursor="3D Room">
+              <Box size={15} />
+              <span>Enter 3D Room</span>
+              <ArrowUpRight size={14} />
+            </button>
+          </div>
         </div>
       </section>
 
       <footer className="footer">
         <div className="shell footer-shell">
           <span>© {new Date().getFullYear()} LAKSHYA DHARKAR</span>
-          <span>DESIGNED AS A LIVING SYSTEM</span>
-          <button onClick={() => scrollToSection('home')} aria-label="Back to top" data-cursor="Top">
-            <ArrowUp size={15} />
-          </button>
+          <span>DESIGNED AS A LIVING SYSTEM · ALSO IN 3D</span>
+          <div className="footer-controls">
+            <button
+              type="button"
+              className="footer-room-btn"
+              onClick={openRoom}
+              aria-label="Enter interactive 3D Room"
+              data-cursor="3D"
+            >
+              <Box size={13} />
+              <span>3D ROOM</span>
+            </button>
+            <button type="button" onClick={() => scrollToSection('home')} aria-label="Back to top" data-cursor="Top">
+              <ArrowUp size={15} />
+            </button>
+          </div>
         </div>
       </footer>
     </>

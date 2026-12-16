@@ -138,6 +138,11 @@
   color: var(--ink);
 }
 
+.room3d-title-short,
+.room3d-close-short {
+  display: none;
+}
+
 .room3d-badge span {
   font: 400 10px var(--mono);
   color: var(--ink-dim);
@@ -614,11 +619,30 @@
   color: var(--signal);
 }
 
+@media (pointer: coarse) {
+  .room3d-hover-pill {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   .room3d-top {
-    top: 12px;
-    left: 12px;
-    right: 12px;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    gap: 8px;
+  }
+
+  .room3d-badge {
+    order: 1;
+    padding: 7px 11px;
+  }
+
+  .room3d-top-actions {
+    order: 2;
+    gap: 6px;
   }
 
   .room3d-badge span,
@@ -627,12 +651,174 @@
   }
 
   .room3d-presets {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .room3d-presets::-webkit-scrollbar {
     display: none;
   }
 
+  .room3d-preset-btn {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    white-space: nowrap;
+  }
+
+  .room3d-cosmo-bar {
+    top: 96px;
+    left: 10px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .room3d-cosmo-bar.is-open {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .room3d-cosmo-bar.is-open .room3d-cosmo-options {
+    width: 100%;
+    padding-left: 0;
+    padding-top: 6px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
   .room3d-bottom {
-    bottom: 14px;
-    left: 12px;
-    right: 12px;
+    bottom: 12px;
+    left: 10px;
+    right: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .room3d-title-full,
+  .room3d-close-full {
+    display: none;
+  }
+
+  .room3d-title-short,
+  .room3d-close-short {
+    display: inline;
+  }
+
+  .room3d-badge {
+    padding: 6px 9px;
+    gap: 7px;
+  }
+
+  .room3d-badge strong {
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .room3d-top-actions {
+    gap: 4px;
+  }
+
+  .room3d-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .room3d-close {
+    padding: 6px 9px;
+    gap: 5px;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .room3d-presets {
+    padding: 3px;
+  }
+
+  .room3d-preset-btn {
+    padding: 6px 8px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .room3d-cosmo-bar {
+    top: 98px;
+    left: 10px;
+    padding: 4px 6px;
+  }
+
+  .room3d-cosmo-btn {
+    padding: 6px 9px;
+    font-size: 9.5px;
+  }
+
+  .room3d-turntable-wrap {
+    width: 100%;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .room3d-vinyl-picks {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .room3d-vinyl-picks::-webkit-scrollbar {
+    display: none;
+  }
+
+  .room3d-vinyl-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: 9.5px;
+  }
+
+  .room3d-now-playing {
+    max-width: none;
+    width: 100%;
+    padding: 8px 10px;
+    gap: 10px;
+  }
+
+  .room3d-now-playing img {
+    width: 36px;
+    height: 36px;
+  }
+
+  .room3d-now-meta strong {
+    font-size: 12px;
+  }
+
+  .room3d-now-meta small {
+    font-size: 10px;
+  }
+
+  .room3d-drawer {
+    top: auto;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: calc(100dvh - 104px);
+    padding: 14px;
+    z-index: 9;
+    border-radius: 10px;
+  }
+
+  .room3d-mini-board {
+    max-width: 320px;
+    margin-inline: auto;
+  }
+
+  .room3d-mini-sq {
+    font-size: 20px;
   }
 }

@@ -1266,7 +1266,8 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           <div className="room3d-badge">
             <i className="room3d-badge-dot" />
             <div>
-              <strong>DARK CUTAWAY ROOM</strong>
+              <strong className="room3d-title-full">DARK CUTAWAY ROOM</strong>
+              <strong className="room3d-title-short">3D ROOM</strong>
               <span> · ORBIT, ZOOM &amp; CLICK OBJECTS</span>
             </div>
           </div>
@@ -1318,7 +1319,8 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             </button>
             <button className="room3d-close" onClick={onClose} aria-label="Exit 3D Room">
               <X size={15} />
-              <span>Exit Room</span>
+              <span className="room3d-close-full">Exit Room</span>
+              <span className="room3d-close-short">Exit</span>
             </button>
           </div>
         </div>

@@ -1647,6 +1647,86 @@
   transform: translate(2px, -2px);
 }
 
+.room-callout {
+  margin-top: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 26px;
+  border: 1px solid rgba(131, 230, 238, 0.34);
+  background:
+    radial-gradient(circle at 85% 20%, rgba(131, 230, 238, 0.08), transparent 55%),
+    linear-gradient(125deg, rgba(196, 249, 107, 0.04), rgba(11, 15, 18, 0.88));
+}
+
+.room-callout-copy {
+  display: grid;
+  gap: 7px;
+  max-width: 600px;
+}
+
+.room-callout-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.18em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+.room-callout-copy strong {
+  font: 700 20px var(--sans);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.room-callout-copy p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-dim);
+}
+
+.room-callout-btn {
+  flex-shrink: 0;
+  border: 1px solid rgba(131, 230, 238, 0.45);
+  background: rgba(131, 230, 238, 0.1);
+  color: var(--signal);
+}
+
+.room-callout-btn:hover {
+  border-color: var(--phosphor);
+  background: var(--phosphor-soft);
+  color: var(--phosphor);
+}
+
+.footer-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-shell .footer-room-btn {
+  width: auto;
+  height: 38px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--signal);
+  border-color: rgba(131, 230, 238, 0.35);
+}
+
+.footer-shell .footer-room-btn:hover {
+  color: var(--phosphor);
+  border-color: var(--phosphor);
+  background: var(--phosphor-soft);
+  transform: translateY(-3px);
+}
+
 /* ------------------------------------------------------------------ */
 /* Responsive                                                           */
 /* ------------------------------------------------------------------ */
@@ -1982,6 +2062,26 @@
     width: 100%;
     padding: 14px 10px;
     font-size: 10px;
+  }
+
+  .room-callout {
+    margin-top: 32px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .room-callout-copy strong {
+    font-size: 18px;
+  }
+
+  .room-callout-copy p {
+    font-size: 13px;
+  }
+
+  .room-callout-btn {
+    width: 100%;
   }
 
   .footer-shell {
