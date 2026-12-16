@@ -55,6 +55,7 @@ const RGB_VIBES = [
 ] as const;
 
 const FEATURED_VINYL_INDICES = [0, 1, 3] as const;
+const CHESS_SQ_SIZE = 0.052;
 
 type InteractiveTag =
   | { kind: 'monitor'; label: string; cursor: string }
@@ -67,6 +68,15 @@ type InteractiveTag =
   | { kind: 'lamp'; label: string; cursor: string }
   | { kind: 'hex'; label: string; cursor: string }
   | { kind: 'bed'; label: string; cursor: string };
+
+interface ChessMoveEvent {
+  from: string;
+  to: string;
+  color: 'w' | 'b';
+  captured?: string;
+  inCheck?: boolean;
+  gameOver?: 'w_win' | 'b_win' | 'draw';
+}
 
 const FEN_TO_GLYPH: Record<string, string> = {
   k: '♚',
@@ -82,6 +92,20 @@ const FEN_TO_GLYPH: Record<string, string> = {
   N: '♘',
   P: '♙',
 };
+
+function squareToRankFile(sq: string): { rank: number; file: number } {
+  return {
+    file: sq.charCodeAt(0) - 97, // a..h -> 0..7
+    rank: Number(sq[1]) - 1, // 1..8 -> 0..7
+  };
+}
+
+function rankFileToLocalXZ(rank: number, file: number): { x: number; z: number } {
+  return {
+    x: (3.5 - rank) * CHESS_SQ_SIZE,
+    z: -((-3.5 + file) * CHESS_SQ_SIZE),
+  };
+}
 
 function easeOutCubic(t: number): number {
   const x = THREE.MathUtils.clamp(t, 0, 1);
@@ -161,7 +185,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   const [activeTrackIdx, setActiveTrackIdx] = useState(0);
   const [cosmoSpot, setCosmoSpot] = useState<CosmoSpot>('chess');
   const [cosmoBarOpen, setCosmoBarOpen] = useState(false);
-  const [cosmoDance, setCosmoDance] = useState(false);
   const [lampsOn, setLampsOn] = useState(true);
   const [nightMode, setNightMode] = useState(false);
   const [vibeIdx, setVibeIdx] = useState(0);
@@ -169,7 +192,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   // Refs synced to the Three.js render loop
   const playingRef = useRef(false);
   const cosmoSpotRef = useRef<CosmoSpot>('chess');
-  const cosmoDanceRef = useRef(false);
   const drawerRef = useRef<'projects' | 'chess' | null>(null);
   const lampsOnRef = useRef(true);
   const nightModeRef = useRef(false);
@@ -177,9 +199,14 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   const hoveredVinylRef = useRef<string | null>(null);
   const cosmoWaveRef = useRef(0);
   const cosmoFlipRef = useRef(0);
+  const cosmoChessGestureRef = useRef(0); // reaches over chessboard when playing/opening chess
+  const cosmoChessMoodRef = useRef<'neutral' | 'happy' | 'oops'>('neutral');
+  const cosmoChessMoodTimerRef = useRef(0);
   const pointerNdcRef = useRef({ x: 0, y: 0 });
   const movePresetRef = useRef<((key: CameraPresetKey) => void) | null>(null);
   const playVinylAnimRef = useRef<((idx: number) => void) | null>(null);
+  const applyChessMove3DRef = useRef<((move: ChessMoveEvent) => void) | null>(null);
+  const resetChessBoard3DRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     playingRef.current = isPlaying;
@@ -187,9 +214,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => {
     cosmoSpotRef.current = cosmoSpot;
   }, [cosmoSpot]);
-  useEffect(() => {
-    cosmoDanceRef.current = cosmoDance || isPlaying;
-  }, [cosmoDance, isPlaying]);
   useEffect(() => {
     drawerRef.current = drawer;
   }, [drawer]);
@@ -297,11 +321,12 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     bedLight.position.set(-1.58, 0.78, 2.75);
     scene.add(bedLight);
 
-    const dockLight = new THREE.PointLight(0x7ee852, 0.85, 3.2, 1.5);
+    // Dock light starts dimmed because Cosmo starts at the Chess corner
+    const dockLight = new THREE.PointLight(0x7ee852, 0.04, 3.2, 1.5);
     dockLight.position.set(-1.68, 0.48, -2.48);
     scene.add(dockLight);
 
-    // Full 360 OrbitControls — cutaway walls auto-hide based on camera side
+    // Full 360 OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...CAMERA_PRESETS.overview.target);
     controls.enableDamping = true;
@@ -350,10 +375,25 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     let cosmoThruster: THREE.Object3D | null = null;
     const cosmoEyes: THREE.Object3D[] = [];
     const dockBars: THREE.Object3D[] = [];
+    const dockEmissiveMats: THREE.MeshStandardMaterial[] = [];
     const hexPanels: THREE.Mesh[] = [];
     const lampEmissives: THREE.MeshStandardMaterial[] = [];
 
-    // Cosmo flight waypoints (world coordinates in Three.js Y-up space)
+    // 3D Chess pieces state synced with RoomMiniChess
+    interface ChessPiece3D {
+      obj: THREE.Object3D;
+      initRank: number;
+      initFile: number;
+      rank: number;
+      file: number;
+      baseY: number;
+      targetX: number;
+      targetZ: number;
+      hopTimer: number;
+    }
+    const chessPieces3D: ChessPiece3D[] = [];
+
+    // Cosmo flight waypoints
     const cosmoWaypoints: Record<CosmoSpot, { pos: THREE.Vector3; yaw: number }> = {
       chess: { pos: new THREE.Vector3(-2.24, 0.48, -0.15), yaw: 0.28 },
       dock: { pos: new THREE.Vector3(-1.68, 0.14, -2.48), yaw: -1.15 },
@@ -365,7 +405,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     let cosmoCurYaw = cosmoWaypoints.chess.yaw;
     let cosmoFlightFromYaw = cosmoWaypoints.chess.yaw;
     let cosmoActiveTarget: CosmoSpot = 'chess';
-    let cosmoFlightT = 1; // 1 = arrived
+    let cosmoFlightT = 1;
 
     const vinylRecords: {
       idx: number;
@@ -380,7 +420,67 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     const wallWestObjs: THREE.Object3D[] = [];
     const wallEastObjs: THREE.Object3D[] = [];
 
-    // Preload album label textures for the flying vinyl & turntable center label
+    // Live animated green Matrix hacking CanvasTextures for PC monitors when Cosmo visits PC
+    const createMatrixScreen = (title: string, seedOffset: number) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 288;
+      const ctx = canvas.getContext('2d')!;
+      const cols = 32;
+      const drops = Array.from({ length: cols }, (_, i) => ((i * 7 + seedOffset) % 18) * 16);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: new THREE.Color(0x9eff70),
+        emissiveIntensity: 1.05,
+        roughness: 0.22,
+      });
+      return { canvas, ctx, cols, drops, tex, mat, title };
+    };
+    const matrixLeft = createMatrixScreen('COSMO://KERNEL_OVERRIDE', 3);
+    const matrixRight = createMatrixScreen('ROOT@LAKSHYA.OS // TRACE_04', 11);
+    let matrixAccum = 0;
+    let isMatrixActive = false;
+
+    const stepMatrixScreen = (scr: ReturnType<typeof createMatrixScreen>, timeSec: number) => {
+      const { ctx, canvas, cols, drops, tex, title } = scr;
+      ctx.fillStyle = 'rgba(2, 12, 5, 0.22)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = 'bold 14px monospace';
+      const glyphs = '01アイウエオカキクケコ#$%@*+<>';
+      for (let i = 0; i < cols; i++) {
+        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+        const x = i * (canvas.width / cols) + 2;
+        const y = drops[i];
+        ctx.fillStyle = Math.random() > 0.85 ? '#d8ffbe' : '#42f56c';
+        ctx.fillText(ch, x, y);
+        if (y > canvas.height && Math.random() > 0.92) drops[i] = 0;
+        else drops[i] += 15;
+      }
+
+      ctx.fillStyle = 'rgba(3, 18, 8, 0.86)';
+      ctx.fillRect(14, 14, canvas.width - 28, 46);
+      ctx.strokeStyle = '#5cff7a';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, 14, canvas.width - 28, 46);
+
+      ctx.fillStyle = '#a8ff78';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(title, 26, 36);
+
+      const pct = Math.floor((timeSec * 22) % 100);
+      ctx.fillStyle = '#5cff7a';
+      ctx.font = '12px monospace';
+      ctx.fillText(`PAYLOAD INJECT // ${String(pct).padStart(2, '0')}%  [COSMO_LINK: OK]`, 26, 52);
+
+      tex.needsUpdate = true;
+    };
+
+    // Preload album label textures
     const texLoader = new THREE.TextureLoader();
     const albumTextures = new Map<number, THREE.Texture>();
     playlist.forEach((item, idx) => {
@@ -389,7 +489,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       albumTextures.set(idx, tex);
     });
 
-    // Reusable 3D flying vinyl disc (black grooved disc + album label core)
     const flyingDiscGroup = new THREE.Group();
     flyingDiscGroup.visible = false;
     const discGeo = new THREE.CylinderGeometry(0.136, 0.136, 0.006, 32);
@@ -445,65 +544,58 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 
     playVinylAnimRef.current = triggerVinylSequence;
 
-    // Live animated green Matrix hacking CanvasTextures for PC monitors when Cosmo visits PC
-    const createMatrixScreen = (title: string, seedOffset: number) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 288;
-      const ctx = canvas.getContext('2d')!;
-      const cols = 32;
-      const drops = Array.from({ length: cols }, (_, i) => ((i * 7 + seedOffset) % 18) * 16);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.flipY = false; // matches Blender glTF UV orientation
-      const mat = new THREE.MeshStandardMaterial({
-        map: tex,
-        emissiveMap: tex,
-        emissive: new THREE.Color(0x9eff70),
-        emissiveIntensity: 1.05,
-        roughness: 0.22,
-      });
-      return { canvas, ctx, cols, drops, tex, mat, title };
-    };
-    const matrixLeft = createMatrixScreen('COSMO://KERNEL_OVERRIDE', 3);
-    const matrixRight = createMatrixScreen('ROOT@LAKSHYA.OS // TRACE_04', 11);
-    let matrixAccum = 0;
-    let isMatrixActive = false;
+    // 3D Chess Board Sync Helpers
+    applyChessMove3DRef.current = (move: ChessMoveEvent) => {
+      const fromRF = squareToRankFile(move.from);
+      const toRF = squareToRankFile(move.to);
 
-    const stepMatrixScreen = (scr: ReturnType<typeof createMatrixScreen>, timeSec: number) => {
-      const { ctx, canvas, cols, drops, tex, title } = scr;
-      ctx.fillStyle = 'rgba(2, 12, 5, 0.22)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.font = 'bold 14px monospace';
-      const glyphs = '01アイウエオカキクケコ#$%@*+<>';
-      for (let i = 0; i < cols; i++) {
-        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
-        const x = i * (canvas.width / cols) + 2;
-        const y = drops[i];
-        ctx.fillStyle = Math.random() > 0.85 ? '#d8ffbe' : '#42f56c';
-        ctx.fillText(ch, x, y);
-        if (y > canvas.height && Math.random() > 0.92) drops[i] = 0;
-        else drops[i] += 15;
+      // Hide any captured piece currently on target square
+      const victim = chessPieces3D.find((p) => p.obj.visible && p.rank === toRF.rank && p.file === toRF.file);
+      if (victim) {
+        victim.obj.visible = false;
+        victim.rank = -1;
+        victim.file = -1;
       }
 
-      // Crisp terminal hacking header & progress bar
-      ctx.fillStyle = 'rgba(3, 18, 8, 0.86)';
-      ctx.fillRect(14, 14, canvas.width - 28, 46);
-      ctx.strokeStyle = '#5cff7a';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(14, 14, canvas.width - 28, 46);
+      // Move active piece to target square with a smooth arc hop
+      const mover = chessPieces3D.find((p) => p.obj.visible && p.rank === fromRF.rank && p.file === fromRF.file);
+      if (mover) {
+        mover.rank = toRF.rank;
+        mover.file = toRF.file;
+        const xz = rankFileToLocalXZ(toRF.rank, toRF.file);
+        mover.targetX = xz.x;
+        mover.targetZ = xz.z;
+        mover.hopTimer = 1.0;
+      }
 
-      ctx.fillStyle = '#a8ff78';
-      ctx.font = 'bold 15px monospace';
-      ctx.fillText(title, 26, 36);
+      // Cosmo physically reacts when he plays a move or sees check/checkmate
+      if (move.color === 'b') {
+        cosmoChessGestureRef.current = 1.0;
+      }
+      if (move.gameOver === 'b_win' || move.inCheck) {
+        cosmoChessMoodRef.current = 'happy';
+        cosmoChessMoodTimerRef.current = 2.0;
+        cosmoWaveRef.current = 1.0;
+      } else if (move.gameOver === 'w_win') {
+        cosmoChessMoodRef.current = 'oops';
+        cosmoChessMoodTimerRef.current = 2.5;
+      }
+    };
 
-      const pct = Math.floor((timeSec * 22) % 100);
-      ctx.fillStyle = '#5cff7a';
-      ctx.font = '12px monospace';
-      ctx.fillText(`PAYLOAD INJECT // ${String(pct).padStart(2, '0')}%  [COSMO_LINK: OK]`, 26, 52);
-
-      tex.needsUpdate = true;
+    resetChessBoard3DRef.current = () => {
+      for (const p of chessPieces3D) {
+        p.rank = p.initRank;
+        p.file = p.initFile;
+        const xz = rankFileToLocalXZ(p.initRank, p.initFile);
+        p.targetX = xz.x;
+        p.targetZ = xz.z;
+        p.obj.position.set(xz.x, p.baseY, xz.z);
+        p.obj.visible = true;
+        p.hopTimer = 0;
+      }
+      cosmoChessMoodRef.current = 'neutral';
+      cosmoChessMoodTimerRef.current = 0;
+      cosmoChessGestureRef.current = 0.8;
     };
 
     const loader = new GLTFLoader();
@@ -524,6 +616,12 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             }
             if (mat && (mat.name === 'mat_amber_shade' || mat.name === 'mat_amber_glow' || mat.name === 'mat_bed_warm_glow')) {
               if (!lampEmissives.includes(mat)) lampEmissives.push(mat);
+            }
+            if (mat && (mat.name === 'mat_dock_green' || mat.name === 'mat_dock_cyan')) {
+              if (!dockEmissiveMats.includes(mat)) {
+                mat.emissiveIntensity = 0.06;
+                dockEmissiveMats.push(mat);
+              }
             }
             if (child.name.startsWith('hex_panel_') && !child.name.endsWith('_core')) {
               child.material = mat.clone();
@@ -584,6 +682,21 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
                 baseZ: child.position.z,
               });
             }
+          } else if (/^chess_piece_\d+_\d+_[a-zA-Z]$/.test(child.name)) {
+            const parts = child.name.split('_');
+            const rank = Number(parts[2]);
+            const file = Number(parts[3]);
+            chessPieces3D.push({
+              obj: child,
+              initRank: rank,
+              initFile: file,
+              rank,
+              file,
+              baseY: child.position.y,
+              targetX: child.position.x,
+              targetZ: child.position.z,
+              hopTimer: 0,
+            });
           }
 
           if (
@@ -647,7 +760,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       }
     );
 
-    // Raycasting & pointer tracking for Cosmo head look-at
+    // Raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downPos = { x: 0, y: 0 };
@@ -698,10 +811,14 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         setDrawer('projects');
       } else if (tag.kind === 'chess') {
         setCosmoSpot('chess');
+        cosmoChessGestureRef.current = 0.85;
         setDrawer('chess');
       } else if (tag.kind === 'dock') {
         setCosmoSpot((s) => (s === 'dock' ? 'chess' : 'dock'));
       } else if (tag.kind === 'cosmo') {
+        if (cosmoSpotRef.current === 'chess') {
+          cosmoChessGestureRef.current = 1.0;
+        }
         cosmoWaveRef.current = 1.0;
         openCosmo('Hey COSMO! What are you up to in your room?');
       } else if (tag.kind === 'gramophone') {
@@ -827,7 +944,20 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         part.obj.position.y = part.baseY + tonearmLift;
       }
 
-      // 3. Multi-waypoint Cosmo flight + Dance + Chess Thinking + Flip + Pointer Look-At + Sleepy Eyes
+      // 3. Smooth 3D Chess Piece glide + hop animation
+      for (const p of chessPieces3D) {
+        if (!p.obj.visible) continue;
+        p.obj.position.x += (p.targetX - p.obj.position.x) * Math.min(1, dt * 11);
+        p.obj.position.z += (p.targetZ - p.obj.position.z) * Math.min(1, dt * 11);
+        if (p.hopTimer > 0) {
+          p.hopTimer = Math.max(0, p.hopTimer - dt * 2.4);
+          p.obj.position.y = p.baseY + Math.sin(p.hopTimer * Math.PI) * 0.055;
+        } else {
+          p.obj.position.y = p.baseY;
+        }
+      }
+
+      // 4. Multi-waypoint Cosmo flight + DJ Auto-Dance + Chess Thinking/Move Gestures + Flip
       if (cosmoNode) {
         const desiredSpot = cosmoSpotRef.current;
         if (desiredSpot !== cosmoActiveTarget) {
@@ -848,7 +978,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         cosmoCurPos.lerpVectors(cosmoFlightFrom, wp.pos, s);
         cosmoCurYaw = THREE.MathUtils.lerp(cosmoFlightFromYaw, wp.yaw, s);
 
-        // Trick 360 backflip + height boost
         let flipHop = 0;
         let flipPitch = 0;
         if (cosmoFlipRef.current > 0) {
@@ -858,7 +987,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           flipPitch = fp * Math.PI * 2;
         }
 
-        // Wave hop & spin
         let waveHop = 0;
         let waveSpin = 0;
         if (cosmoWaveRef.current > 0) {
@@ -868,52 +996,67 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           waveSpin = Math.sin(wpProg * Math.PI * 2) * 0.28;
         }
 
-        const dancing = cosmoDanceRef.current && !isFlying;
-        const chessThinking = drawerRef.current === 'chess' && cosmoActiveTarget === 'chess' && !isFlying;
-        const sleepy = nightModeRef.current && cosmoActiveTarget === 'dock' && !dancing && !isFlying;
+        if (cosmoChessGestureRef.current > 0) {
+          cosmoChessGestureRef.current = Math.max(0, cosmoChessGestureRef.current - dt * 1.35);
+        }
+        if (cosmoChessMoodTimerRef.current > 0) {
+          cosmoChessMoodTimerRef.current = Math.max(0, cosmoChessMoodTimerRef.current - dt);
+          if (cosmoChessMoodTimerRef.current === 0) cosmoChessMoodRef.current = 'neutral';
+        }
+
+        // Cosmo dances automatically ONLY when at the Music/DJ corner AND music is playing
+        const dancing = cosmoActiveTarget === 'music' && playingRef.current && !isFlying;
+        const atChess = cosmoActiveTarget === 'chess' && !isFlying;
+        const chessActive = atChess && drawerRef.current === 'chess';
+        // Periodic idle pondering cycle when sitting at the chess table
+        const ponderCycle = atChess ? Math.max(0, Math.sin(t * 0.65)) : 0;
+        const reachAmt = Math.sin(cosmoChessGestureRef.current * Math.PI);
+        const sleepy = nightModeRef.current && cosmoActiveTarget === 'dock' && !isFlying;
 
         const hoverBob = dancing
           ? Math.abs(Math.sin(t * 7.2)) * 0.045
           : Math.sin(t * 2.2) * (cosmoActiveTarget === 'dock' ? 0.018 : 0.012);
         const danceSway = dancing ? Math.sin(t * 3.6) * 0.14 : 0;
+        const chessLeanForward = atChess ? 0.05 + ponderCycle * 0.08 + reachAmt * 0.14 : 0;
+        const chessHop = reachAmt * 0.045;
 
         cosmoNode.position.set(
-          cosmoCurPos.x,
-          cosmoCurPos.y + arcHeight + hoverBob + waveHop + flipHop,
+          cosmoCurPos.x + (atChess ? reachAmt * 0.09 : 0),
+          cosmoCurPos.y + arcHeight + hoverBob + waveHop + flipHop + chessHop,
           cosmoCurPos.z
         );
-        cosmoNode.rotation.y = cosmoCurYaw + waveSpin + danceSway;
-        // Lean forward when flying, sway side-to-side when dancing, flip on trick
+        const oopsShake = cosmoChessMoodRef.current === 'oops' ? Math.sin(t * 14) * 0.18 : 0;
+        cosmoNode.rotation.y = cosmoCurYaw + waveSpin + danceSway + oopsShake;
         cosmoNode.rotation.z = isFlying
           ? -Math.sin(s * Math.PI) * 0.24
           : dancing
             ? Math.sin(t * 3.6) * 0.08
-            : flipPitch;
-        cosmoNode.rotation.x = chessThinking ? 0.09 : 0;
+            : -chessLeanForward + flipPitch;
+        cosmoNode.rotation.x = chessActive ? 0.06 : 0;
 
-        // Head look-around + pointer awareness + music groove
         if (cosmoHead) {
           const lookBiasY = pointerNdcRef.current.x * 0.22;
           const lookBiasX = -pointerNdcRef.current.y * 0.12;
           cosmoHead.rotation.y = dancing
             ? Math.sin(t * 3.6) * 0.22
-            : chessThinking
-              ? Math.sin(t * 1.4) * 0.14
+            : atChess
+              ? Math.sin(t * 0.85) * 0.20 + lookBiasY * 0.5
               : Math.sin(t * 0.7) * 0.18 + lookBiasY;
           cosmoHead.rotation.x = dancing
             ? Math.sin(t * 7.2) * 0.12
-            : chessThinking
-              ? 0.14
+            : atChess
+              ? 0.10 + ponderCycle * 0.14 + reachAmt * 0.12
               : Math.sin(t * 1.1) * 0.05 + lookBiasX;
         }
 
-        // Arms: dancing groove, chess thinking pose, or cheerful wave
         if (cosmoArmL) {
           cosmoArmL.rotation.x = dancing
             ? -0.55 + Math.sin(t * 7.2) * 0.45
             : cosmoWaveRef.current > 0
               ? -0.75 + Math.sin(t * 14.0) * 0.35
-              : Math.sin(t * 1.8) * 0.08;
+              : atChess
+                ? -0.18 - ponderCycle * 0.22
+                : Math.sin(t * 1.8) * 0.08;
         }
         if (cosmoArmR) {
           cosmoArmR.rotation.x =
@@ -921,29 +1064,32 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
               ? -1.05 + Math.sin(t * 14.0) * 0.48
               : dancing
                 ? -0.55 - Math.sin(t * 7.2) * 0.45
-                : chessThinking
-                  ? -0.45 + Math.sin(t * 2.2) * 0.08
+                : atChess
+                  ? -0.22 - ponderCycle * 0.32 - reachAmt * 0.85
                   : -Math.sin(t * 1.8) * 0.08;
         }
 
-        // Legs kick slightly during flight or dance
         if (cosmoLegL && cosmoLegR) {
           const kick = isFlying ? 0.22 : dancing ? Math.sin(t * 7.2) * 0.18 : 0;
           cosmoLegL.rotation.x = kick;
           cosmoLegR.rotation.x = -kick;
         }
 
-        // Cape flutters during flight or dance
         if (cosmoCape) {
           cosmoCape.rotation.z = isFlying
             ? -0.48 - Math.sin(t * 14) * 0.08
             : -0.32 + Math.sin(t * (dancing ? 7.2 : 2.5)) * 0.05;
         }
 
-        // Eyes: blink periodically, happy wider in dance, half-closed sleepy in Night Mode on dock
         const blinkPhase = t % 4.1;
         const isBlinking = blinkPhase > 3.94;
-        const targetEyeScaleY = isBlinking ? 0.12 : sleepy ? 0.38 : dancing ? 1.12 : 1.0;
+        const targetEyeScaleY = isBlinking
+          ? 0.12
+          : sleepy || cosmoChessMoodRef.current === 'oops'
+            ? 0.40
+            : dancing || cosmoChessMoodRef.current === 'happy'
+              ? 1.14
+              : 1.0;
         for (const eye of cosmoEyes) {
           eye.scale.y += (targetEyeScaleY - eye.scale.y) * Math.min(1, dt * 26);
         }
@@ -955,18 +1101,24 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         }
       }
 
-      // 4. Charging dock bars sequential pulse when Cosmo is docked
+      // 5. Charging dock lights & bars: bright when Cosmo is docked, dimmed/off when Cosmo is away
+      const dockActive = cosmoActiveTarget === 'dock' && cosmoFlightT > 0.6;
+      dockLight.intensity += ((dockActive ? 0.95 : 0.04) - dockLight.intensity) * Math.min(1, dt * 7);
+      for (const m of dockEmissiveMats) {
+        const targetEmissive = dockActive ? 1.45 : 0.06;
+        m.emissiveIntensity += (targetEmissive - m.emissiveIntensity) * Math.min(1, dt * 7);
+      }
       dockBars.forEach((bar, idx) => {
-        if (cosmoActiveTarget === 'dock') {
+        if (dockActive) {
           const activeStep = Math.floor((t * 2.5) % 4);
-          const lit = idx <= activeStep ? 1.18 : 0.75;
+          const lit = idx <= activeStep ? 1.18 : 0.78;
           bar.scale.set(lit, 1, lit);
         } else {
           bar.scale.set(1, 1, 1);
         }
       });
 
-      // 5. Vinyl shelf hover slide-out
+      // 6. Vinyl shelf hover slide-out
       for (const rec of vinylRecords) {
         if (vinylAnim && vinylAnim.idx === rec.idx) continue;
         const isHovered = hoveredVinylRef.current === rec.obj.name;
@@ -974,7 +1126,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         rec.obj.position.x += (targetX - rec.obj.position.x) * Math.min(1, dt * 12);
       }
 
-      // 6. Smooth live lighting state + Green Matrix PC screens when Cosmo is at PC Setup
+      // 7. Smooth live lighting state + Green Matrix PC screens when Cosmo visits PC Setup
       const cosmoAtPc = cosmoSpotRef.current === 'pc';
       if (cosmoAtPc !== isMatrixActive) {
         isMatrixActive = cosmoAtPc;
@@ -1019,7 +1171,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         mat.emissiveIntensity += (targetStrength - mat.emissiveIntensity) * Math.min(1, dt * 8);
       });
 
-      // 7. Auto-hide whichever cutaway wall lies between camera and room center
+      // 8. Auto-hide cutaway wall between camera and room center
       const showNorth = camera.position.z > -2.95;
       const showSouth = camera.position.z < 2.95;
       const showWest = camera.position.x > -2.45;
@@ -1171,7 +1323,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </div>
         </div>
 
-        {/* COSMO collapsible interactive action bar (collapsed by default) */}
+        {/* COSMO collapsible interactive action bar (collapsed by default; no Dance button) */}
         <div className={`room3d-cosmo-bar ${cosmoBarOpen ? 'is-open' : ''}`} aria-label="COSMO actions">
           <button
             className="room3d-cosmo-toggle"
@@ -1208,12 +1360,6 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
                 onClick={() => setCosmoSpot('music')}
               >
                 <Music size={11} /> DJ
-              </button>
-              <button
-                className={`room3d-cosmo-btn ${cosmoDance || isPlaying ? 'is-active' : ''}`}
-                onClick={() => setCosmoDance((d) => !d)}
-              >
-                Dance
               </button>
               <button
                 className="room3d-cosmo-btn"
@@ -1266,7 +1412,13 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </aside>
         )}
 
-        {drawer === 'chess' && <RoomMiniChess onClose={() => setDrawer(null)} />}
+        {drawer === 'chess' && (
+          <RoomMiniChess
+            onClose={() => setDrawer(null)}
+            onMove={(ev) => applyChessMove3DRef.current?.(ev)}
+            onReset={() => resetChessBoard3DRef.current?.()}
+          />
+        )}
 
         <div className="room3d-bottom">
           <div className="room3d-hints">
@@ -1274,7 +1426,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
               <b>1-5</b> Views
             </span>
             <span>
-              <b>COSMO (F)</b> Flip / Wave / Dance
+              <b>COSMO (F)</b> Flip / Wave
             </span>
             <span>
               <b>DOCK (C)</b> {cosmoSpot === 'dock' ? 'Charging' : 'Summon'}
@@ -1338,7 +1490,15 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 /* In-Room Playable Mini Chess vs COSMO (London System)               */
 /* ------------------------------------------------------------------ */
 
-function RoomMiniChess({ onClose }: { onClose: () => void }) {
+function RoomMiniChess({
+  onClose,
+  onMove,
+  onReset,
+}: {
+  onClose: () => void;
+  onMove: (ev: ChessMoveEvent) => void;
+  onReset: () => void;
+}) {
   const gameRef = useRef(new Chess(londonFen));
   const [fen, setFen] = useState(londonFen);
   const [selected, setSelected] = useState<string | null>(null);
@@ -1358,6 +1518,7 @@ function RoomMiniChess({ onClose }: { onClose: () => void }) {
     setFen(gameRef.current.fen());
     setSelected(null);
     setStatus('LONDON SYSTEM · YOUR MOVE');
+    onReset();
   };
 
   const onSquare = (sq: string) => {
@@ -1366,11 +1527,24 @@ function RoomMiniChess({ onClose }: { onClose: () => void }) {
 
     if (selected && legalTargets.includes(sq as never)) {
       try {
-        game.move({ from: selected, to: sq, promotion: 'q' });
+        const moveObj = game.move({ from: selected, to: sq, promotion: 'q' });
         setFen(game.fen());
         setSelected(null);
-        if (game.isGameOver()) {
-          setStatus(game.isCheckmate() ? 'CHECKMATE — YOU WIN' : 'DRAW');
+        const wOver = game.isGameOver()
+          ? game.isCheckmate()
+            ? 'w_win'
+            : 'draw'
+          : undefined;
+        onMove({
+          from: moveObj.from,
+          to: moveObj.to,
+          color: 'w',
+          captured: moveObj.captured,
+          inCheck: game.inCheck(),
+          gameOver: wOver,
+        });
+        if (wOver) {
+          setStatus(wOver === 'w_win' ? 'CHECKMATE — YOU WIN' : 'DRAW');
           return;
         }
         setStatus('COSMO THINKING…');
@@ -1381,14 +1555,27 @@ function RoomMiniChess({ onClose }: { onClose: () => void }) {
           const pick = forcing.length
             ? forcing[Math.floor(Math.random() * forcing.length)].san
             : moves[Math.floor(Math.random() * moves.length)];
-          game.move(pick);
+          const replyObj = game.move(pick);
           setFen(game.fen());
-          if (game.isGameOver()) {
-            setStatus(game.isCheckmate() ? 'CHECKMATE — COSMO WINS' : 'DRAW');
+          const bOver = game.isGameOver()
+            ? game.isCheckmate()
+              ? 'b_win'
+              : 'draw'
+            : undefined;
+          onMove({
+            from: replyObj.from,
+            to: replyObj.to,
+            color: 'b',
+            captured: replyObj.captured,
+            inCheck: game.inCheck(),
+            gameOver: bOver,
+          });
+          if (bOver) {
+            setStatus(bOver === 'b_win' ? 'CHECKMATE — COSMO WINS' : 'DRAW');
           } else {
             setStatus(game.inCheck() ? 'CHECK! YOUR MOVE' : 'YOUR MOVE · WHITE');
           }
-        }, 320);
+        }, 380);
         return;
       } catch {
         setSelected(null);
