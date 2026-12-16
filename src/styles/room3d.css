@@ -223,21 +223,38 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  background: rgba(11, 13, 20, 0.78);
+  background: rgba(11, 13, 20, 0.82);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--line-strong);
-  padding: 5px 7px;
+  padding: 4px 6px;
 }
 
-.room3d-cosmo-tag {
+.room3d-cosmo-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 6px;
+  gap: 6px;
+  padding: 4px 6px;
   font: 600 9px var(--mono);
   letter-spacing: 0.14em;
   color: var(--phosphor);
+}
+
+.room3d-cosmo-chev {
+  transition: transform 0.2s var(--ease);
+}
+
+.room3d-cosmo-bar.is-open .room3d-cosmo-chev {
+  transform: rotate(90deg);
+}
+
+.room3d-cosmo-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
 }
 
 .room3d-cosmo-btn {

@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   BatteryCharging,
   Bot,
+  ChevronRight,
   Disc3,
   Lamp,
   MessageSquare,
@@ -44,6 +45,8 @@ const CAMERA_PRESETS: Record<
   music: { label: 'Music Corner', pos: [-0.15, 1.75, 1.50], target: [2.10, 0.96, 0.25] },
   bed: { label: 'Bed & Art', pos: [0.45, 1.95, -1.25], target: [-0.45, 1.05, 2.65] },
 };
+
+const NAV_PRESETS: CameraPresetKey[] = ['overview', 'pc', 'chess', 'music'];
 
 const RGB_VIBES = [
   { name: 'Cyber Cyan', c1: 0x3ad6f2, c2: 0xd94cb8 },
@@ -157,6 +160,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   const [isPlaying, setIsPlaying] = useState(false);
   const [activeTrackIdx, setActiveTrackIdx] = useState(0);
   const [cosmoSpot, setCosmoSpot] = useState<CosmoSpot>('chess');
+  const [cosmoBarOpen, setCosmoBarOpen] = useState(false);
   const [cosmoDance, setCosmoDance] = useState(false);
   const [lampsOn, setLampsOn] = useState(true);
   const [nightMode, setNightMode] = useState(false);
@@ -331,6 +335,10 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     // Animated node references
     let gramRecord: THREE.Object3D | null = null;
     let gramRecordLabelMesh: THREE.Mesh | null = null;
+    let monitorLeftMesh: THREE.Mesh | null = null;
+    let monitorRightMesh: THREE.Mesh | null = null;
+    let origScreenMatL: THREE.Material | THREE.Material[] | null = null;
+    let origScreenMatR: THREE.Material | THREE.Material[] | null = null;
     const tonearmParts: { obj: THREE.Object3D; baseY: number }[] = [];
     let cosmoNode: THREE.Object3D | null = null;
     let cosmoHead: THREE.Object3D | null = null;
@@ -437,6 +445,67 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 
     playVinylAnimRef.current = triggerVinylSequence;
 
+    // Live animated green Matrix hacking CanvasTextures for PC monitors when Cosmo visits PC
+    const createMatrixScreen = (title: string, seedOffset: number) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 288;
+      const ctx = canvas.getContext('2d')!;
+      const cols = 32;
+      const drops = Array.from({ length: cols }, (_, i) => ((i * 7 + seedOffset) % 18) * 16);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false; // matches Blender glTF UV orientation
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: new THREE.Color(0x9eff70),
+        emissiveIntensity: 1.05,
+        roughness: 0.22,
+      });
+      return { canvas, ctx, cols, drops, tex, mat, title };
+    };
+    const matrixLeft = createMatrixScreen('COSMO://KERNEL_OVERRIDE', 3);
+    const matrixRight = createMatrixScreen('ROOT@LAKSHYA.OS // TRACE_04', 11);
+    let matrixAccum = 0;
+    let isMatrixActive = false;
+
+    const stepMatrixScreen = (scr: ReturnType<typeof createMatrixScreen>, timeSec: number) => {
+      const { ctx, canvas, cols, drops, tex, title } = scr;
+      ctx.fillStyle = 'rgba(2, 12, 5, 0.22)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = 'bold 14px monospace';
+      const glyphs = '01アイウエオカキクケコ#$%@*+<>';
+      for (let i = 0; i < cols; i++) {
+        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+        const x = i * (canvas.width / cols) + 2;
+        const y = drops[i];
+        ctx.fillStyle = Math.random() > 0.85 ? '#d8ffbe' : '#42f56c';
+        ctx.fillText(ch, x, y);
+        if (y > canvas.height && Math.random() > 0.92) drops[i] = 0;
+        else drops[i] += 15;
+      }
+
+      // Crisp terminal hacking header & progress bar
+      ctx.fillStyle = 'rgba(3, 18, 8, 0.86)';
+      ctx.fillRect(14, 14, canvas.width - 28, 46);
+      ctx.strokeStyle = '#5cff7a';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, 14, canvas.width - 28, 46);
+
+      ctx.fillStyle = '#a8ff78';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(title, 26, 36);
+
+      const pct = Math.floor((timeSec * 22) % 100);
+      ctx.fillStyle = '#5cff7a';
+      ctx.font = '12px monospace';
+      ctx.fillText(`PAYLOAD INJECT // ${String(pct).padStart(2, '0')}%  [COSMO_LINK: OK]`, 26, 52);
+
+      tex.needsUpdate = true;
+    };
+
     const loader = new GLTFLoader();
     loader.load(
       '/models/dark_room.glb',
@@ -462,7 +531,13 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             }
           }
 
-          if (child.name === 'gramophone_record') {
+          if (child.name === 'monitor_left_screen' && child instanceof THREE.Mesh) {
+            monitorLeftMesh = child;
+            origScreenMatL = child.material;
+          } else if (child.name === 'monitor_right_screen' && child instanceof THREE.Mesh) {
+            monitorRightMesh = child;
+            origScreenMatR = child.material;
+          } else if (child.name === 'gramophone_record') {
             gramRecord = child;
             const ttGeo = new THREE.CylinderGeometry(0.050, 0.050, 0.002, 24);
             const ttMat = new THREE.MeshStandardMaterial({
@@ -899,7 +974,26 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         rec.obj.position.x += (targetX - rec.obj.position.x) * Math.min(1, dt * 12);
       }
 
-      // 6. Smooth live lighting state
+      // 6. Smooth live lighting state + Green Matrix PC screens when Cosmo is at PC Setup
+      const cosmoAtPc = cosmoSpotRef.current === 'pc';
+      if (cosmoAtPc !== isMatrixActive) {
+        isMatrixActive = cosmoAtPc;
+        if (monitorLeftMesh && origScreenMatL) {
+          monitorLeftMesh.material = isMatrixActive ? matrixLeft.mat : origScreenMatL;
+        }
+        if (monitorRightMesh && origScreenMatR) {
+          monitorRightMesh.material = isMatrixActive ? matrixRight.mat : origScreenMatR;
+        }
+      }
+      if (isMatrixActive) {
+        matrixAccum += dt;
+        if (matrixAccum >= 0.06) {
+          matrixAccum = 0;
+          stepMatrixScreen(matrixLeft, t);
+          stepMatrixScreen(matrixRight, t + 1.5);
+        }
+      }
+
       const vibe = RGB_VIBES[vibeIdxRef.current];
       const nightFactor = nightModeRef.current ? 0.42 : 1.0;
       const lampFactor = lampsOnRef.current ? 1.0 : 0.06;
@@ -908,9 +1002,9 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       amberLight.intensity += (1.4 * lampFactor - amberLight.intensity) * Math.min(1, dt * 8);
       bedLight.intensity += ((nightModeRef.current ? 1.25 : 0.95) * lampFactor - bedLight.intensity) * Math.min(1, dt * 8);
 
-      tmpColor.setHex(vibe.c1);
+      tmpColor.setHex(isMatrixActive ? 0x4dff6a : vibe.c1);
       pcLight.color.lerp(tmpColor, Math.min(1, dt * 6));
-      tmpColor.setHex(vibe.c2);
+      tmpColor.setHex(isMatrixActive ? 0x1fbf4b : vibe.c2);
       magLight.color.lerp(tmpColor, Math.min(1, dt * 6));
 
       hexPanels.forEach((panel, idx) => {
@@ -956,6 +1050,10 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       discMat.dispose();
       labelGeo.dispose();
       labelMat.dispose();
+      matrixLeft.tex.dispose();
+      matrixLeft.mat.dispose();
+      matrixRight.tex.dispose();
+      matrixRight.mat.dispose();
       albumTextures.forEach((t) => t.dispose());
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -1022,7 +1120,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </div>
 
           <div className="room3d-presets" aria-label="Camera views">
-            {(Object.keys(CAMERA_PRESETS) as CameraPresetKey[]).map((key) => (
+            {NAV_PRESETS.map((key) => (
               <button
                 key={key}
                 className={`room3d-preset-btn ${preset === key ? 'is-active' : ''}`}
@@ -1073,59 +1171,70 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </div>
         </div>
 
-        {/* COSMO interactive action strip */}
-        <div className="room3d-cosmo-bar" aria-label="COSMO actions">
-          <span className="room3d-cosmo-tag">
-            <Bot size={12} /> COSMO
-          </span>
+        {/* COSMO collapsible interactive action bar (collapsed by default) */}
+        <div className={`room3d-cosmo-bar ${cosmoBarOpen ? 'is-open' : ''}`} aria-label="COSMO actions">
           <button
-            className={`room3d-cosmo-btn ${cosmoSpot === 'chess' ? 'is-active' : ''}`}
-            onClick={() => setCosmoSpot('chess')}
+            className="room3d-cosmo-toggle"
+            onClick={() => setCosmoBarOpen((o) => !o)}
+            aria-expanded={cosmoBarOpen}
+            aria-label="Toggle COSMO controls"
           >
-            Chess
+            <Bot size={12} />
+            <span>COSMO</span>
+            <ChevronRight size={12} className="room3d-cosmo-chev" />
           </button>
-          <button
-            className={`room3d-cosmo-btn ${cosmoSpot === 'dock' ? 'is-active' : ''}`}
-            onClick={() => setCosmoSpot('dock')}
-          >
-            Dock
-          </button>
-          <button
-            className={`room3d-cosmo-btn ${cosmoSpot === 'pc' ? 'is-active' : ''}`}
-            onClick={() => setCosmoSpot('pc')}
-          >
-            <Monitor size={11} /> PC
-          </button>
-          <button
-            className={`room3d-cosmo-btn ${cosmoSpot === 'music' ? 'is-active' : ''}`}
-            onClick={() => setCosmoSpot('music')}
-          >
-            <Music size={11} /> DJ
-          </button>
-          <button
-            className={`room3d-cosmo-btn ${cosmoDance || isPlaying ? 'is-active' : ''}`}
-            onClick={() => setCosmoDance((d) => !d)}
-          >
-            Dance
-          </button>
-          <button
-            className="room3d-cosmo-btn"
-            onClick={() => {
-              cosmoFlipRef.current = 1.0;
-            }}
-            title="360° Backflip (F)"
-          >
-            Flip
-          </button>
-          <button
-            className="room3d-cosmo-btn"
-            onClick={() => {
-              cosmoWaveRef.current = 1.0;
-              openCosmo('Hey COSMO! Show me around Lakshya’s 3D room.');
-            }}
-          >
-            <MessageSquare size={11} /> Chat
-          </button>
+          {cosmoBarOpen && (
+            <div className="room3d-cosmo-options">
+              <button
+                className={`room3d-cosmo-btn ${cosmoSpot === 'chess' ? 'is-active' : ''}`}
+                onClick={() => setCosmoSpot('chess')}
+              >
+                Chess
+              </button>
+              <button
+                className={`room3d-cosmo-btn ${cosmoSpot === 'dock' ? 'is-active' : ''}`}
+                onClick={() => setCosmoSpot('dock')}
+              >
+                Dock
+              </button>
+              <button
+                className={`room3d-cosmo-btn ${cosmoSpot === 'pc' ? 'is-active' : ''}`}
+                onClick={() => setCosmoSpot('pc')}
+              >
+                <Monitor size={11} /> PC
+              </button>
+              <button
+                className={`room3d-cosmo-btn ${cosmoSpot === 'music' ? 'is-active' : ''}`}
+                onClick={() => setCosmoSpot('music')}
+              >
+                <Music size={11} /> DJ
+              </button>
+              <button
+                className={`room3d-cosmo-btn ${cosmoDance || isPlaying ? 'is-active' : ''}`}
+                onClick={() => setCosmoDance((d) => !d)}
+              >
+                Dance
+              </button>
+              <button
+                className="room3d-cosmo-btn"
+                onClick={() => {
+                  cosmoFlipRef.current = 1.0;
+                }}
+                title="360° Backflip (F)"
+              >
+                Flip
+              </button>
+              <button
+                className="room3d-cosmo-btn"
+                onClick={() => {
+                  cosmoWaveRef.current = 1.0;
+                  openCosmo('Hey COSMO! Show me around Lakshya’s 3D room.');
+                }}
+              >
+                <MessageSquare size={11} /> Chat
+              </button>
+            </div>
+          )}
         </div>
 
         {drawer === 'projects' && (
