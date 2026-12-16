@@ -715,32 +715,43 @@
 
 @media (max-width: 640px) {
   .cosmo-dock {
-    right: 4px;
-    bottom: 2px;
-    width: 128px;
-    height: 148px;
+    right: 6px;
+    bottom: 4px;
+    width: 84px;
+    height: 92px;
   }
 
   .cosmo-pad {
-    width: 88px;
-    height: 25px;
-    bottom: 10px;
+    width: 66px;
+    height: 18px;
+    bottom: 8px;
+  }
+
+  .cosmo-particles {
+    width: 66px;
+    height: 52px;
+    bottom: 16px;
   }
 
   .cosmo-mascot {
-    width: 96px;
-    height: 88px;
-    --cosmo-char-h: 72px;
+    width: 74px;
+    height: 68px;
+    --cosmo-char-h: 54px;
   }
 
   .cosmo-mascot .cosmo-figure {
-    width: 110px;
-    height: 110px;
-    margin: -76px 0 0 -55px;
+    width: 82px;
+    height: 82px;
+    margin: -56px 0 0 -41px;
   }
 
   .cosmo-thought {
-    font-size: 8px;
+    display: none;
+  }
+
+  .cosmo-invite {
+    font-size: 7.5px;
+    padding: 3px 6px;
   }
 
   .cosmo-panel {

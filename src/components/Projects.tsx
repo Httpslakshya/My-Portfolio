@@ -81,12 +81,13 @@ export default function Projects() {
 
   /* Derived telemetry + technology index — always in sync with the data. */
   const stats = useMemo(() => {
-    const years = projects.map((p) => Number(p.year));
+    const years = projects.flatMap((p) => p.year.match(/\d{4}/g)?.map(Number) ?? []);
+    const aiCount = projects.filter((p) => p.status === 'AI SYSTEM').length;
     return {
       total: projects.length,
-      ai: projects.filter((p) => p.status === 'AI SYSTEM').length,
-      shipped: projects.filter((p) => p.status === 'SHIPPED').length,
-      span: `${Math.min(...years)}—${Math.max(...years)}`,
+      ai: aiCount,
+      experiments: projects.length - aiCount,
+      span: years.length ? `${Math.min(...years)}—${Math.max(...years)}` : '2025—2026',
     };
   }, []);
 
@@ -130,7 +131,7 @@ export default function Projects() {
           </span>
           <i />
           <span>
-            <b>{String(stats.shipped).padStart(2, '0')}</b> SHIPPED
+            <b>{String(stats.experiments).padStart(2, '0')}</b> EXPERIMENT
           </span>
           <i />
           <span>

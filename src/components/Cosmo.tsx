@@ -868,8 +868,8 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
       };
 
       const decide = () => {
-        if (stopped.v || Date.now() < followUntil.v) {
-          scheduleDecide(4, 8); // holding position / following — no roaming
+        if (stopped.v || Date.now() < followUntil.v || window.innerWidth <= 768) {
+          scheduleDecide(4, 8); // stay docked on mobile screens & while holding position
           return;
         }
         if (!canAct()) {
@@ -1445,6 +1445,12 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
         window.clearTimeout(resizeTimer);
         resizeTimer = window.setTimeout(() => {
           refreshMetrics(); // re-reads --cosmo-char-h, re-applies the current pose
+          if (window.innerWidth <= 768) {
+            killTravel();
+            const h = homePos();
+            setPos(h.x, h.y);
+            return;
+          }
           const p = clampPos(posRef.current.x, posRef.current.y);
           setPos(p.x, p.y);
         }, 200);

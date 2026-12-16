@@ -614,33 +614,7 @@
   color: var(--signal);
 }
 
-/* Navbar 3D Room Trigger ----------------------------------------------- */
-
-.room-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid rgba(131, 230, 238, 0.4);
-  background: rgba(131, 230, 238, 0.08);
-  padding: 10px 13px;
-  font: 500 10px var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--signal);
-  transition: color 0.25s, border-color 0.25s, background 0.25s;
-}
-
-.room-trigger:hover {
-  color: var(--phosphor);
-  border-color: var(--phosphor);
-  background: var(--phosphor-soft);
-}
-
 @media (max-width: 860px) {
-  .room-trigger span {
-    display: none;
-  }
-
   .room3d-top {
     top: 12px;
     left: 12px;

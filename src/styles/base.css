@@ -92,8 +92,8 @@ img {
   background: #2a332c;
 }
 
-/* Native cursor stays on coarse pointers and reduced-motion users. */
-@media (pointer: fine) {
+/* Native cursor stays on coarse pointers, mobile screens, and reduced-motion users. */
+@media (pointer: fine) and (min-width: 861px) {
   html:not(.reduced-motion) body,
   html:not(.reduced-motion) a,
   html:not(.reduced-motion) button,
@@ -153,7 +153,7 @@ img {
   display: none;
 }
 
-@media (pointer: fine) {
+@media (pointer: fine) and (min-width: 861px) {
   .cursor-dot,
   .cursor-ring {
     display: block;
@@ -181,7 +181,7 @@ img {
     background 0.3s var(--ease), border-color 0.3s var(--ease);
 }
 
-@media (pointer: fine) {
+@media (pointer: fine) and (min-width: 861px) {
   .cursor-ring {
     display: grid;
   }
@@ -386,6 +386,26 @@ img {
   gap: 14px;
 }
 
+.room-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(131, 230, 238, 0.42);
+  background: rgba(131, 230, 238, 0.08);
+  padding: 10px 13px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+  transition: color 0.25s, border-color 0.25s, background 0.25s;
+}
+
+.room-trigger:hover {
+  color: var(--phosphor);
+  border-color: var(--phosphor);
+  background: var(--phosphor-soft);
+}
+
 .terminal-trigger {
   display: inline-flex;
   align-items: center;
@@ -421,38 +441,85 @@ img {
 
 .menu-button {
   display: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
   color: var(--ink);
+  transition: border-color 0.25s, color 0.25s, background 0.25s;
+}
+
+.menu-button.is-open {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+  background: var(--phosphor-soft);
 }
 
 .mobile-menu {
   position: fixed;
-  z-index: 89;
-  top: 74px;
+  z-index: 156;
+  top: 64px;
   left: 0;
   right: 0;
-  background: rgba(7, 9, 8, 0.96);
-  backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--line);
-  padding: 18px 24px 26px;
+  bottom: 0;
+  background: rgba(6, 8, 7, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--line);
+  padding: 24px 20px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+}
+
+.mobile-menu-nav {
   display: grid;
   gap: 4px;
 }
 
-.mobile-menu button {
+.mobile-menu-nav button {
   display: flex;
   align-items: baseline;
   gap: 14px;
   text-align: left;
-  font: 600 22px var(--sans);
+  font: 600 24px var(--sans);
   letter-spacing: -0.02em;
-  padding: 12px 0;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
   color: var(--ink);
 }
 
-.mobile-menu button span {
+.mobile-menu-nav button span {
   font: 400 10px var(--mono);
   color: var(--phosphor);
+}
+
+.mobile-menu-actions {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mobile-menu-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.mobile-menu-actions button.is-3d {
+  border-color: rgba(131, 230, 238, 0.45);
+  background: rgba(131, 230, 238, 0.09);
+  color: var(--signal);
 }
 
 /* ------------------------------------------------------------------ */
@@ -491,10 +558,14 @@ img {
 
 .section-title {
   margin-top: 18px;
-  font-size: clamp(38px, 5vw, 62px);
+  font-size: clamp(36px, 5vw, 62px);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 0.99;
+  line-height: 1.08;
+}
+
+.split-line {
+  padding-bottom: 0.08em;
 }
 
 .section-title em,
@@ -656,24 +727,38 @@ h1 em {
 /* ------------------------------------------------------------------ */
 
 @media (max-width: 860px) {
+  .nav {
+    height: 64px;
+    padding-inline: 18px;
+  }
+
   .nav-links,
   .terminal-trigger span,
   .terminal-trigger kbd {
     display: none;
   }
 
+  .nav-actions {
+    gap: 8px;
+  }
+
+  .room-trigger {
+    padding: 8px 11px;
+    font-size: 9.5px;
+  }
+
   .menu-button {
-    display: block;
+    display: grid;
   }
 
   .terminal-trigger {
-    padding: 10px 12px;
+    padding: 9px 11px;
   }
 
   .section-head {
     flex-direction: column;
     align-items: flex-start;
-    gap: 20px;
+    gap: 18px;
   }
 
   .footer-shell {

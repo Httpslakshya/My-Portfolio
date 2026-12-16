@@ -119,35 +119,51 @@ export default function Nav({ booted }: { booted: boolean }) {
             <span>Open interface</span>
             <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
-          <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          <button
+            className={`menu-button ${menuOpen ? 'is-open' : ''}`}
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Toggle menu"
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </nav>
       {menuOpen && (
         <div className="mobile-menu" ref={menuRef}>
-          {sections.map((section) => (
-            <button key={section.id} onClick={() => go(section.id)}>
-              <span>0{sections.indexOf(section) + 1}</span>
-              {section.label}
+          <div className="mobile-menu-nav">
+            {sections.map((section, idx) => (
+              <button key={section.id} onClick={() => go(section.id)}>
+                <span>0{idx + 1}</span>
+                {section.label}
+              </button>
+            ))}
+            <button onClick={() => go('playground')}>
+              <span>05</span>
+              Off the Clock
             </button>
-          ))}
-          <button
-            onClick={() => {
-              setMenuOpen(false);
-              openRoom();
-            }}
-          >
-            <span>3D</span>Enter 3D Room
-          </button>
-          <button
-            onClick={() => {
-              setMenuOpen(false);
-              openTerminal();
-            }}
-          >
-            <span>⌘</span>Open interface
-          </button>
+          </div>
+          <div className="mobile-menu-actions">
+            <button
+              className="is-3d"
+              onClick={() => {
+                setMenuOpen(false);
+                openRoom();
+              }}
+            >
+              <Box size={14} />
+              3D Room
+            </button>
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                openTerminal();
+              }}
+            >
+              <Command size={14} />
+              Terminal
+            </button>
+          </div>
         </div>
       )}
     </>

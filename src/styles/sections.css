@@ -1693,35 +1693,168 @@
 
 @media (max-width: 640px) {
   :root {
-    --shell: calc(100% - 40px);
+    --shell: calc(100% - 36px);
+  }
+
+  .section {
+    padding: 68px 0;
+  }
+
+  .section-head {
+    margin-bottom: 28px;
+  }
+
+  .section-title {
+    margin-top: 12px;
+    font-size: clamp(32px, 9.4vw, 42px);
+    line-height: 1.08;
+  }
+
+  /* Hero mobile polish ------------------------------------------------- */
+  .hero {
+    padding: 88px 0 54px;
+    min-height: 0;
+  }
+
+  .hero-shell {
+    gap: 28px;
+  }
+
+  .hero-title {
+    margin: 16px 0 14px;
+    font-size: clamp(36px, 10.6vw, 48px);
+    line-height: 1.02;
+  }
+
+  .hero-intro {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+
+  .hero-ctas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 24px 0 18px;
+  }
+
+  .hero-ctas .button,
+  .hero-ctas .button.ghost {
+    width: 100%;
+    padding: 13px 10px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
+
+  .signal-row {
+    gap: 6px;
+  }
+
+  .signal-row span {
+    padding: 6px 8px;
+    font-size: 8.5px;
   }
 
   .hero-visual {
-    height: 340px;
+    height: auto;
     width: 100%;
+    display: grid;
+    gap: 10px;
+  }
+
+  .orbit-ring {
+    width: 260px;
+    right: -12px;
+    top: -14px;
+    opacity: 0.55;
   }
 
   .portrait-frame {
-    width: 82%;
-    right: 0;
+    position: relative;
+    width: 100%;
+    height: 290px;
+    right: auto;
+    top: auto;
+    border: 1px solid var(--line);
   }
 
-  .top-card {
-    right: 0;
-    top: 2%;
-  }
-
+  .top-card,
   .bottom-card {
-    left: 0;
-    bottom: 0;
+    position: relative;
+    inset: auto;
+    width: 100%;
   }
 
   .system-card {
-    padding: 11px 12px;
+    padding: 12px 14px;
+    gap: 12px;
+    justify-content: space-between;
   }
 
   .hero-scrollcue {
     display: none;
+  }
+
+  /* Selected Work mobile polish ---------------------------------------- */
+  .work-index {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+  }
+
+  .work-index i {
+    display: none;
+  }
+
+  .project-row {
+    grid-template-columns: 34px 1fr 22px;
+    gap: 10px;
+    padding: 18px 0;
+  }
+
+  .row-index {
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+
+  .row-main strong {
+    font-size: clamp(23px, 6.8vw, 30px);
+    line-height: 1.05;
+  }
+
+  .row-tags {
+    font-size: 10px;
+    color: var(--ink-dim);
+    line-height: 1.45;
+  }
+
+  .stack-index {
+    margin-top: 24px;
+    padding: 16px;
+  }
+
+  .stack-chip {
+    padding: 6px 10px;
+    font-size: 10px;
+  }
+
+  /* Capabilities mobile polish ----------------------------------------- */
+  .strip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .strip-label {
+    padding-left: 0;
+  }
+
+  .strip-window {
+    width: 100%;
   }
 
   .cap-grid {
@@ -1730,6 +1863,130 @@
 
   .cap-card {
     min-height: 0;
+    padding: 18px;
+  }
+
+  .cap-card h3 {
+    margin-top: 16px;
+    font-size: 17px;
+  }
+
+  /* Journey mobile polish ---------------------------------------------- */
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 26px;
+    padding-top: 20px;
+  }
+
+  .tele-value {
+    font-size: 28px;
+  }
+
+  .tele-label {
+    font-size: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .timeline {
+    padding-left: 24px;
+  }
+
+  .timeline-node {
+    left: -24px;
+  }
+
+  .timeline-item {
+    padding-bottom: 36px;
+  }
+
+  /* Playground mobile polish ------------------------------------------- */
+  .playlist-head {
+    padding: 0 16px;
+  }
+
+  .deck {
+    height: 300px;
+  }
+
+  .playlist-card {
+    top: 20px;
+    width: 196px;
+    height: 242px;
+    padding: 11px;
+    transform: translateX(calc(-50% + var(--offset) * 185px)) rotateY(calc(var(--offset) * -28deg))
+      rotateZ(calc(var(--offset) * 2.4deg)) scale(calc(1 - var(--distance) * 0.12));
+  }
+
+  .playlist-card img {
+    height: 128px;
+  }
+
+  .playlist-card strong {
+    font-size: 19px;
+  }
+
+  .deck-control {
+    top: 122px;
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+    background: rgba(8, 10, 9, 0.86);
+    border-color: rgba(196, 249, 107, 0.34);
+    color: var(--phosphor);
+  }
+
+  .deck-control.previous {
+    left: 6px;
+  }
+
+  .deck-control.next {
+    right: 6px;
+  }
+
+  .deck-hint {
+    padding: 0 16px 16px;
+    font-size: 9.5px;
+  }
+
+  .chess-feature {
+    grid-template-columns: 1fr;
+    padding: 18px;
+    gap: 22px;
+  }
+
+  .board {
+    justify-self: center;
+    width: min(100%, 304px);
+    transform: none;
+  }
+
+  .cosmo-chesscard {
+    max-width: 100%;
+  }
+
+  /* Contact & Footer mobile polish ------------------------------------- */
+  .contact .section-title {
+    font-size: clamp(36px, 10.2vw, 48px);
+  }
+
+  .contact-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .contact-actions .button {
+    width: 100%;
+    padding: 14px 10px;
+    font-size: 10px;
+  }
+
+  .footer-shell {
+    flex-wrap: wrap;
+    padding: 22px 96px 28px 0;
   }
 
   .case-meta {
@@ -1739,55 +1996,6 @@
 
   .case-grid {
     grid-template-columns: 1fr;
-  }
-
-  .deck {
-    height: 320px;
-  }
-
-  .playlist-card {
-    top: 22px;
-    width: 208px;
-    height: 252px;
-    padding: 12px;
-    transform: translateX(calc(-50% + var(--offset) * 185px)) rotateY(calc(var(--offset) * -28deg))
-      rotateZ(calc(var(--offset) * 2.4deg)) scale(calc(1 - var(--distance) * 0.12));
-  }
-
-  .playlist-card img {
-    height: 132px;
-  }
-
-  .playlist-card strong {
-    font-size: 20px;
-  }
-
-  .deck-control {
-    top: 128px;
-    width: 40px;
-    height: 40px;
-  }
-
-  .deck-control.previous {
-    left: 10px;
-  }
-
-  .deck-control.next {
-    right: 10px;
-  }
-
-  .chess-feature {
-    grid-template-columns: 1fr;
-  }
-
-  .board {
-    justify-self: center;
-    width: min(100%, 320px);
-  }
-
-  .telemetry {
-    flex-wrap: wrap;
-    gap: 22px;
   }
 
   .case-footer {

@@ -13,7 +13,7 @@ export default function Cursor() {
   const labelRef = useRef<HTMLSpanElement>(null);
 
   useGSAP(() => {
-    if (!isFinePointer() || prefersReducedMotion()) return;
+    if (!isFinePointer() || prefersReducedMotion() || window.innerWidth <= 860) return;
     const dot = dotRef.current;
     const ring = ringRef.current;
     if (!dot || !ring) return;
