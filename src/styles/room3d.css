@@ -1,0 +1,601 @@
+/* ==========================================================================
+   3D CUTAWAY ROOM — Fullscreen interactive Three.js overlay & HUD
+   Matches LAKSHYA.OS tokens (--paper, --phosphor, --signal, --mono)
+   ========================================================================== */
+
+.room3d-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110; /* Above Nav (90), below CaseOverlay (120), Terminal (150), Cosmo (160), Cursor (200) */
+  background: #07090f;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: room3d-fade-in 0.35s var(--ease);
+}
+
+@keyframes room3d-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.room3d-canvas-wrap {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.room3d-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Loading screen ------------------------------------------------------- */
+
+.room3d-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgba(7, 9, 15, 0.94);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.room3d-loader-card {
+  width: min(380px, 100%);
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 13, 20, 0.92);
+  padding: 24px;
+}
+
+.room3d-loader-kicker {
+  font: 500 10px var(--mono);
+  letter-spacing: 0.2em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+.room3d-loader-title {
+  margin-top: 8px;
+  font: 700 20px var(--sans);
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.room3d-loader-bar {
+  margin-top: 18px;
+  height: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.room3d-loader-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--signal), var(--phosphor));
+  transition: width 0.2s ease-out;
+}
+
+.room3d-loader-pct {
+  margin-top: 10px;
+  font: 500 11px var(--mono);
+  color: var(--ink-dim);
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Top HUD Bar ---------------------------------------------------------- */
+
+.room3d-top {
+  position: absolute;
+  top: 18px;
+  left: 22px;
+  right: 22px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.room3d-top > * {
+  pointer-events: auto;
+}
+
+.room3d-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(11, 13, 20, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  padding: 9px 14px;
+}
+
+.room3d-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--phosphor);
+  box-shadow: 0 0 10px var(--phosphor);
+}
+
+.room3d-badge strong {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.room3d-badge span {
+  font: 400 10px var(--mono);
+  color: var(--ink-dim);
+  letter-spacing: 0.08em;
+}
+
+.room3d-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(11, 13, 20, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  padding: 5px;
+}
+
+.room3d-preset-btn {
+  padding: 7px 12px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  transition: color 0.2s, background 0.2s;
+}
+
+.room3d-preset-btn:hover {
+  color: var(--ink);
+}
+
+.room3d-preset-btn.is-active {
+  background: var(--phosphor-soft);
+  color: var(--phosphor);
+  border: 1px solid rgba(196, 249, 107, 0.35);
+}
+
+.room3d-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(11, 13, 20, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  padding: 9px 14px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  transition: border-color 0.25s, color 0.25s, background 0.25s;
+}
+
+.room3d-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.room3d-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 13, 20, 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-dim);
+  transition: border-color 0.25s, color 0.25s, background 0.25s;
+}
+
+.room3d-icon-btn:hover,
+.room3d-icon-btn.is-active {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+  background: var(--phosphor-soft);
+}
+
+.room3d-close:hover {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+  background: var(--phosphor-soft);
+}
+
+/* Bottom HUD & Context Cards ------------------------------------------- */
+
+.room3d-bottom {
+  position: absolute;
+  bottom: 20px;
+  left: 22px;
+  right: 22px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.room3d-bottom > * {
+  pointer-events: auto;
+}
+
+.room3d-hints {
+  background: rgba(11, 13, 20, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font: 400 10px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+}
+
+.room3d-hints b {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.room3d-turntable-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.room3d-vinyl-picks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.room3d-vinyl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(11, 13, 20, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  padding: 5px 10px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+
+.room3d-vinyl-pill:hover,
+.room3d-vinyl-pill.is-playing {
+  border-color: #ffb15e;
+  color: #ffb15e;
+  background: rgba(255, 166, 77, 0.14);
+}
+
+.room3d-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(11, 13, 20, 0.86);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 166, 77, 0.4);
+  padding: 10px 14px;
+  max-width: 320px;
+}
+
+.room3d-now-playing img {
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+}
+
+.room3d-now-playing.is-spinning img {
+  border-radius: 50%;
+  animation: room3d-spin 5s linear infinite;
+}
+
+@keyframes room3d-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.room3d-now-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.room3d-now-meta span {
+  font: 500 9px var(--mono);
+  letter-spacing: 0.14em;
+  color: #ffb15e;
+  text-transform: uppercase;
+}
+
+.room3d-now-meta strong {
+  font: 700 13px var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room3d-now-meta small {
+  font: 400 11px var(--sans);
+  color: var(--ink-dim);
+}
+
+.room3d-audio-btn {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  color: #ffb15e;
+  flex-shrink: 0;
+}
+
+.room3d-audio-btn:hover {
+  border-color: #ffb15e;
+  background: rgba(255, 166, 77, 0.14);
+}
+
+/* Hover Tooltip -------------------------------------------------------- */
+
+.room3d-hover-pill {
+  position: fixed;
+  z-index: 112;
+  pointer-events: none;
+  transform: translate(16px, -50%);
+  background: rgba(11, 13, 20, 0.9);
+  border: 1px solid var(--phosphor);
+  padding: 6px 10px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.room3d-hover-pill em {
+  font-style: normal;
+  color: var(--phosphor);
+  margin-left: 6px;
+}
+
+/* Interactive Side Drawers (Projects Monitor / Mini Chess) ------------- */
+
+.room3d-drawer {
+  position: absolute;
+  top: 76px;
+  right: 22px;
+  z-index: 6;
+  width: min(360px, calc(100vw - 44px));
+  max-height: calc(100vh - 165px);
+  overflow-y: auto;
+  background: rgba(11, 13, 20, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--line-strong);
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.room3d-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.room3d-drawer-head span {
+  font: 500 9px var(--mono);
+  letter-spacing: 0.18em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+.room3d-drawer-head h3 {
+  margin-top: 4px;
+  font: 700 17px var(--sans);
+  color: var(--ink);
+}
+
+.room3d-drawer-close {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--ink-dim);
+}
+
+.room3d-drawer-close:hover {
+  color: var(--phosphor);
+  border-color: var(--phosphor);
+}
+
+.room3d-proj-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.room3d-proj-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.room3d-proj-item:hover {
+  border-color: var(--phosphor);
+  background: var(--phosphor-soft);
+}
+
+.room3d-proj-item strong {
+  display: block;
+  font: 600 13px var(--sans);
+  color: var(--ink);
+}
+
+.room3d-proj-item small {
+  font: 400 10px var(--mono);
+  color: var(--ink-dim);
+}
+
+/* Mini Chess Board inside Drawer */
+.room3d-mini-board {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1;
+  border: 1px solid var(--line-strong);
+}
+
+.room3d-mini-sq {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  user-select: none;
+  position: relative;
+}
+
+.room3d-mini-sq.is-light {
+  background: #232a35;
+}
+
+.room3d-mini-sq.is-dark {
+  background: #121720;
+}
+
+.room3d-mini-sq.is-sel {
+  outline: 2px solid var(--phosphor);
+  outline-offset: -2px;
+}
+
+.room3d-mini-sq.is-hint::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(196, 249, 107, 0.65);
+}
+
+.room3d-mini-sq .w-pc {
+  color: #f4f7f2;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.room3d-mini-sq .b-pc {
+  color: #7ee8fa;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.room3d-chess-status {
+  margin-top: 10px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--phosphor);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.room3d-chess-reset {
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  font: 500 9px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.room3d-chess-reset:hover {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+/* Navbar 3D Room Trigger ----------------------------------------------- */
+
+.room-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(131, 230, 238, 0.4);
+  background: rgba(131, 230, 238, 0.08);
+  padding: 10px 13px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+  transition: color 0.25s, border-color 0.25s, background 0.25s;
+}
+
+.room-trigger:hover {
+  color: var(--phosphor);
+  border-color: var(--phosphor);
+  background: var(--phosphor-soft);
+}
+
+@media (max-width: 860px) {
+  .room-trigger span {
+    display: none;
+  }
+
+  .room3d-top {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+  }
+
+  .room3d-badge span,
+  .room3d-hints {
+    display: none;
+  }
+
+  .room3d-presets {
+    display: none;
+  }
+
+  .room3d-bottom {
+    bottom: 14px;
+    left: 12px;
+    right: 12px;
+  }
+}

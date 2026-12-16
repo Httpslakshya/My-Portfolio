@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useGSAP } from '@gsap/react';
-import { Command, Menu, X } from 'lucide-react';
+import { Box, Command, Menu, X } from 'lucide-react';
 import { gsap, ScrollTrigger, isFinePointer, scrollToSection } from '../lib/motion';
 import { sections } from '../data/portfolio';
 import { useUI } from '../lib/uiContext';
@@ -12,7 +12,7 @@ export default function Nav({ booted }: { booted: boolean }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeSection, setActiveSection] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const { openTerminal } = useUI();
+  const { openTerminal, openRoom } = useUI();
 
   useGSAP(
     () => {
@@ -110,6 +110,10 @@ export default function Nav({ booted }: { booted: boolean }) {
           ))}
         </div>
         <div className="nav-actions">
+          <button className="room-trigger" onClick={() => openRoom()} data-cursor="3D" aria-label="Enter 3D Room">
+            <Box size={14} />
+            <span>3D Room</span>
+          </button>
           <button className="terminal-trigger" onClick={() => openTerminal()} data-cursor="⌘" data-cosmo-zone="terminal">
             <Command size={14} />
             <span>Open interface</span>
@@ -128,6 +132,14 @@ export default function Nav({ booted }: { booted: boolean }) {
               {section.label}
             </button>
           ))}
+          <button
+            onClick={() => {
+              setMenuOpen(false);
+              openRoom();
+            }}
+          >
+            <span>3D</span>Enter 3D Room
+          </button>
           <button
             onClick={() => {
               setMenuOpen(false);

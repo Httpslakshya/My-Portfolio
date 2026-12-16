@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useGSAP } from '@gsap/react';
 import { gsap, ScrollTrigger, initSmoothScroll, lockScroll } from './lib/motion';
 import { UIContext } from './lib/uiContext';
@@ -17,10 +17,13 @@ import Contact from './components/Contact';
 import Terminal from './components/Terminal';
 import Cosmo from './components/Cosmo';
 
+const Room3D = lazy(() => import('./components/Room3D'));
+
 export default function App() {
   const [booted, setBooted] = useState(false);
   const [terminal, setTerminal] = useState<{ open: boolean; command?: string }>({ open: false });
   const [caseProject, setCaseProject] = useState<Project | null>(null);
+  const [roomOpen, setRoomOpen] = useState(false);
 
   /* Smooth scrolling, driven by GSAP’s ticker. */
   useEffect(() => initSmoothScroll(), []);
@@ -39,8 +42,8 @@ export default function App() {
 
   /* Freeze the page while any layer owns attention. */
   useEffect(() => {
-    lockScroll(!booted || terminal.open || caseProject !== null);
-  }, [booted, terminal.open, caseProject]);
+    lockScroll(!booted || terminal.open || caseProject !== null || roomOpen);
+  }, [booted, terminal.open, caseProject, roomOpen]);
 
   /* Reading progress — a quickSetter, not React state. */
   useGSAP(() => {
@@ -58,8 +61,11 @@ export default function App() {
       openCase: (project: Project) => setCaseProject(project),
       closeCase: () => setCaseProject(null),
       caseProject,
+      openRoom: () => setRoomOpen(true),
+      closeRoom: () => setRoomOpen(false),
+      roomOpen,
     }),
-    [caseProject]
+    [caseProject, roomOpen]
   );
 
   return (
@@ -90,6 +96,11 @@ export default function App() {
         onCommandConsumed={() => setTerminal((t) => ({ ...t, command: undefined }))}
       />
       <Cosmo booted={booted} />
+      {roomOpen && (
+        <Suspense fallback={null}>
+          <Room3D open={roomOpen} onClose={() => setRoomOpen(false)} />
+        </Suspense>
+      )}
       {caseProject && <CaseOverlay project={caseProject} onClose={() => setCaseProject(null)} />}
     </UIContext.Provider>
   );

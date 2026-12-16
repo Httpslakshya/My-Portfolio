@@ -116,6 +116,7 @@ const STATE_CYCLE: Partial<Record<CosmoState, string>> = {
 };
 
 export default function Cosmo({ booted = true }: { booted?: boolean }) {
+  const { roomOpen } = useUI();
   const rootRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const mascotRef = useRef<HTMLButtonElement>(null);
@@ -1691,7 +1692,7 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
   return (
     <div ref={rootRef}>
       {/* Home station — the pad stays here even while COSMO roams */}
-      <div className="cosmo-dock" ref={dockRef}>
+      <div className="cosmo-dock" ref={dockRef} style={roomOpen ? { display: 'none' } : undefined}>
         <span
           className="cosmo-pad"
           onClick={goHome}
@@ -1710,6 +1711,7 @@ export default function Cosmo({ booted = true }: { booted?: boolean }) {
       <button
         ref={mascotRef}
         className={`cosmo-mascot is-${state} ${booted ? '' : 'is-booting'}`}
+        style={roomOpen ? { display: 'none' } : undefined}
         aria-label={open ? 'Close COSMO chat' : 'Open COSMO chat'}
         data-cursor={open ? 'Close' : 'COSMO'}
       >

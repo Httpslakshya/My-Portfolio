@@ -285,11 +285,19 @@ export const sections = [
   { id: 'contact', label: 'Contact' },
 ] as const;
 
-export const playlist = [
-  { src: '/playlist/bayaan.jpeg', name: 'Bayaan', artist: 'Seedhe Maut' },
-  { src: '/playlist/yours-truly.jpeg', name: 'Yours Truly', artist: 'KR$NA' },
+export interface PlaylistItem {
+  src: string;
+  name: string;
+  artist: string;
+  songTitle?: string;
+  audio?: string;
+}
+
+export const playlist: PlaylistItem[] = [
+  { src: '/playlist/bayaan.jpeg', name: 'Bayaan', artist: 'Seedhe Maut', songTitle: 'Pankh', audio: '/playlist/bayaan.mp3' },
+  { src: '/playlist/yours-truly.jpeg', name: 'Yours Truly', artist: 'KR$NA', songTitle: 'Knock Knock', audio: '/playlist/yours-truly.mp3' },
   { src: '/playlist/gnx.jpeg', name: 'GNX', artist: 'Kendrick Lamar' },
-  { src: '/playlist/lunch-break.jpeg', name: 'Lunch Break', artist: 'Seedhe Maut' },
+  { src: '/playlist/lunch-break.jpeg', name: 'Lunch Break', artist: 'Seedhe Maut', songTitle: 'Khatta Flow', audio: '/playlist/lunch-break.mp3' },
   { src: '/playlist/karan-aujla.jpeg', name: 'Making Memories', artist: 'Karan Aujla' },
   { src: '/playlist/naam-sujal.jpeg', name: 'Naam Sujal', artist: 'Naam Sujal' },
   { src: '/playlist/mamafication.jpeg', name: 'Mamafication', artist: 'Naam Sujal' },

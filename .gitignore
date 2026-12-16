@@ -38,3 +38,6 @@ qa*.png
 *.sw?
 .bolt/
 .claude/
+__pycache__/
+*.pyc
+*.blend1
