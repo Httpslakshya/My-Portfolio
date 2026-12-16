@@ -197,6 +197,7 @@
 @media (max-width: 640px) {
   .terminal-root {
     padding: 0;
+    z-index: 157;
   }
 
   .terminal-window {
@@ -217,7 +218,124 @@
     font-size: 16px; /* prevents iOS focus zoom */
   }
 
+  .terminal-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .terminal-quick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .terminal-quick button {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   .terminal-hint {
     display: none;
   }
+}
+
+/* Terminal Minigames (Snake & Typing Test) ----------------------------- */
+
+.t-minigame {
+  border: 1px solid rgba(196, 249, 107, 0.32);
+  background: rgba(6, 10, 8, 0.9);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.t-minigame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--signal);
+}
+
+.t-minigame-head b {
+  color: var(--phosphor);
+}
+
+.t-snake-grid {
+  margin: 0;
+  font: 500 13px/1.2 var(--mono);
+  color: var(--phosphor);
+  text-align: center;
+  letter-spacing: 0.08em;
+  user-select: none;
+}
+
+.t-typing-target {
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  font: 500 14px/1.7 var(--mono);
+  word-break: break-word;
+}
+
+.t-typing-target .is-pending {
+  color: var(--ink-dim);
+}
+
+.t-typing-target .is-ok {
+  color: var(--phosphor);
+}
+
+.t-typing-target .is-err {
+  color: #ff7b7b;
+  text-decoration: underline;
+}
+
+.t-typing-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  font: 400 13px var(--mono);
+  color: var(--ink);
+}
+
+.t-typing-status {
+  font: 400 11px var(--mono);
+  color: var(--ink-dim);
+}
+
+.t-minigame-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.t-dpad {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.t-dpad button,
+.t-minigame-actions button {
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
+  font: 600 10.5px var(--mono);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.t-minigame-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.t-minigame-actions button.is-accent {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+  background: var(--phosphor-soft);
 }

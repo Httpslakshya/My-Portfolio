@@ -1251,8 +1251,44 @@
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
 }
 
-.playlist-card div {
-  padding-top: 14px;
+.playlist-card-foot {
+  padding-top: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.playlist-card-foot > div {
+  padding-top: 0;
+  min-width: 0;
+}
+
+.playlist-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(12, 16, 13, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f4f7f2;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: transform 0.2s, border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.playlist-play-btn:hover,
+.playlist-play-btn.is-active {
+  background: var(--phosphor);
+  border-color: var(--phosphor);
+  color: #10160a;
+  transform: scale(1.06);
+}
+
+.playlist-card.is-playing {
+  outline: 2px solid var(--phosphor);
+  outline-offset: -2px;
+  box-shadow: 0 20px 54px rgba(196, 249, 107, 0.22);
 }
 
 .playlist-card span {
@@ -2030,6 +2066,11 @@
     font-size: 9.5px;
   }
 
+  .playlist-play-btn {
+    width: 30px;
+    height: 30px;
+  }
+
   .chess-feature {
     grid-template-columns: 1fr;
     padding: 18px;
@@ -2086,7 +2127,7 @@
 
   .footer-shell {
     flex-wrap: wrap;
-    padding: 22px 96px 28px 0;
+    padding: 22px 96px 64px 0;
   }
 
   .case-meta {
@@ -2101,5 +2142,267 @@
   .case-footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Live AI Pipeline Playground Widget                                 */
+/* ------------------------------------------------------------------ */
+
+.pipeline-widget {
+  margin-top: 40px;
+  border: 1px solid rgba(131, 230, 238, 0.25);
+  background:
+    radial-gradient(circle at 12% 10%, rgba(196, 249, 107, 0.05), transparent 45%),
+    var(--paper-deep);
+  padding: 24px 26px;
+}
+
+.pipeline-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.pipeline-head span {
+  font: 500 10px var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--signal);
+}
+
+.pipeline-head h3 {
+  margin-top: 6px;
+  font: 700 22px var(--sans);
+  letter-spacing: -0.025em;
+}
+
+.pipeline-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pipeline-preset {
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  font: 500 10px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.pipeline-preset:hover,
+.pipeline-preset.is-active {
+  color: var(--phosphor);
+  border-color: rgba(196, 249, 107, 0.45);
+  background: var(--phosphor-soft);
+}
+
+.pipeline-form {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+}
+
+.pipeline-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  background: rgba(6, 9, 8, 0.8);
+  color: var(--ink);
+  font: 400 12.5px var(--mono);
+  outline: none;
+}
+
+.pipeline-form input:focus {
+  border-color: var(--signal);
+}
+
+.pipeline-form .button {
+  padding: 12px 18px;
+  flex-shrink: 0;
+}
+
+.pipeline-stages {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.pipe-card {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 14px;
+  opacity: 0.45;
+  transition: opacity 0.3s, border-color 0.3s;
+}
+
+.pipe-card.is-on {
+  opacity: 1;
+}
+
+.pipe-card.is-safe {
+  border-color: rgba(196, 249, 107, 0.36);
+}
+
+.pipe-card.is-danger {
+  border-color: rgba(255, 123, 123, 0.55);
+  background: rgba(255, 90, 90, 0.06);
+}
+
+.pipe-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 500 9.5px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--ink-dim);
+}
+
+.pipe-top b {
+  color: var(--signal);
+}
+
+.pipe-card strong {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 14px var(--mono);
+  color: var(--phosphor);
+}
+
+.pipe-card.is-danger strong {
+  color: #ff8c8c;
+}
+
+.pipe-card p {
+  margin-top: 8px;
+  font: 400 11.5px/1.55 var(--mono);
+  color: var(--ink-dim);
+}
+
+.pipe-agents {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.pipe-agent-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 11px var(--mono);
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 4px;
+}
+
+.pipe-agent-row span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pipe-agent-row small {
+  color: var(--ink-dim);
+  text-align: right;
+}
+
+.pipe-meter {
+  margin-top: 12px;
+  height: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.pipe-meter i {
+  display: block;
+  height: 100%;
+  transition: width 0.5s var(--ease);
+}
+
+.pipe-output {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border: 1px solid rgba(196, 249, 107, 0.25);
+  background: rgba(196, 249, 107, 0.04);
+  opacity: 0.55;
+  transition: opacity 0.3s;
+}
+
+.pipe-output.is-on {
+  opacity: 1;
+}
+
+.pipe-output.is-danger {
+  border-color: rgba(255, 123, 123, 0.45);
+  background: rgba(255, 90, 90, 0.05);
+}
+
+.pipe-output > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--phosphor);
+}
+
+.pipe-output.is-danger > span {
+  color: #ff8c8c;
+}
+
+.pipe-output p {
+  margin-top: 7px;
+  font: 400 13px/1.6 var(--sans);
+  color: var(--ink);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pipe-spark {
+  color: var(--signal);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+@media (max-width: 860px) {
+  .pipeline-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pipeline-stages {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .pipeline-widget {
+    margin-top: 28px;
+    padding: 16px;
+  }
+
+  .pipeline-head h3 {
+    font-size: 19px;
+  }
+
+  .pipeline-form {
+    flex-direction: column;
+  }
+
+  .pipeline-form input {
+    font-size: 16px;
+  }
+
+  .pipeline-form .button {
+    width: 100%;
+  }
+
+  .pipe-card {
+    min-width: 0;
   }
 }

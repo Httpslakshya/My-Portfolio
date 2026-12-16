@@ -5,6 +5,7 @@ import { gsap, prefersReducedMotion, scrollToSection } from '../lib/motion';
 import {
   education,
   journey,
+  playlist,
   profile,
   projects,
   skillAreas,
@@ -12,6 +13,10 @@ import {
 import { openCosmo } from './Cosmo';
 import { cosmoRuntime, currentPose } from '../services/cosmoAnimation';
 import { useUI } from '../lib/uiContext';
+import { roomAudio } from '../services/roomAudio';
+import { focusStudio } from '../services/focusStore';
+import { ACHIEVEMENTS, achievements } from '../services/achievements';
+import { TerminalSnakeGame, TerminalTypingGame } from './TerminalGames';
 
 type LineKind = 'in' | 'out' | 'sys' | 'err' | 'ok' | 'dim' | 'accent' | 'link';
 interface Line {
@@ -54,6 +59,9 @@ export default function Terminal({
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [miniGame, setMiniGame] = useState<'snake' | 'typing' | null>(null);
+  const miniGameRef = useRef<'snake' | 'typing' | null>(null);
+  miniGameRef.current = miniGame;
 
   const line = (kind: LineKind, text: string, href?: string): Line => ({
     id: idRef.current++,
@@ -91,6 +99,14 @@ export default function Terminal({
     open: 'jump to a section',
     room: 'enter interactive 3d studio',
     '3d': 'enter interactive 3d studio',
+    play: 'play vinyl track',
+    vibe: 'set 3d rgb lighting vibe',
+    mode: 'focus | break | dark | normal',
+    ping: 'trace lakshya latency (ist)',
+    achievements: 'explorer passport badges',
+    passport: 'explorer passport badges',
+    snake: 'ascii snake minigame',
+    typing: 'stack typing speed test',
     contact: 'channels',
     github: 'open github',
     linkedin: 'open linkedin',
@@ -109,15 +125,9 @@ export default function Terminal({
     pwd: 'where are you',
   };
 
-  const runCommand = async (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    push(line('in', trimmed));
-    setHistory((prev) => [...prev.filter((h) => h !== trimmed), trimmed]);
-    setHistoryIndex(-1);
-    window.dispatchEvent(new CustomEvent('cosmo:term')); // COSMO notices activity
-
-    const [cmd, ...args] = trimmed.toLowerCase().split(/\s+/);
+  const executeSegment = async (rawSeg: string, emit: (batch: Line[]) => Promise<void>) => {
+    const [cmd, ...args] = rawSeg.trim().toLowerCase().split(/\s+/);
+    if (!cmd) return;
     const rest = args.join(' ');
     const out = (text: string) => line('out', text);
     const dim = (text: string) => line('dim', text);
@@ -126,32 +136,36 @@ export default function Terminal({
 
     switch (cmd) {
       case 'help':
-        await print([
+        await emit([
           line('sys', 'AVAILABLE COMMANDS'),
           out('  about            who lakshya is'),
-          out('  projects         list the shipped systems'),
+          out('  projects         list the shipped systems (supports | grep <tag>)'),
           out('  project <name>   inspect one system in depth'),
           out('  skills           capability map'),
           out('  experience       the trajectory so far'),
           out('  education        the formal base'),
           out('  stack            the short version'),
-          dim('  ── navigation ──'),
+          dim('  ── navigation & 3d studio ──'),
           out('  open <section>   work · capabilities · journey · playground · contact · room'),
-          dim('  ── 3d space ──'),
           out('  room (or 3d)     step into the interactive 3d cutaway room'),
-          dim('  ── links ──'),
-          out('  github · linkedin · resume · contact'),
-          dim('  ── fun & system ──'),
-          out('  neofetch · top · matrix · chai · joke · hire · socials'),
-          out('  whoami · pwd · history · clear · exit'),
+          out('  play <track>     play pankh · knock · pushpak · pause'),
+          out('  vibe <preset>    cyan · matrix · sunset'),
+          out('  mode <name>      focus · break · dark · normal'),
+          dim('  ── games, trace & passport ──'),
+          out('  achievements     view explorer passport (0/6 badges)'),
+          out('  ping lakshya     trace local IST clock & availability'),
+          out('  snake | typing   interactive terminal minigames'),
+          dim('  ── links & system ──'),
+          out('  github · linkedin · resume · contact · socials'),
+          out('  neofetch · top · matrix · chai · joke · hire · whoami · pwd · clear · exit'),
           dim('  ── the companion ──'),
           out('  cosmo help       everything COSMO can do'),
-          dim('  (a few are still undocumented. curious guests find them.)'),
+          dim('  tip: chain with `;` or `&&`, filter with `| grep <word>`'),
         ]);
         break;
 
       case 'about':
-        await print([
+        await emit([
           out(`${profile.name} — ${profile.role}.`),
           out('Builds AI systems, intelligent applications and automation with Python,'),
           out('then wraps them in interfaces people actually want to use.'),
@@ -160,18 +174,18 @@ export default function Terminal({
         break;
 
       case 'projects':
-        await print([
+        await emit([
           line('sys', `${projects.length} SYSTEMS ON RECORD`),
           ...projects.map((p, i) =>
             line(
               'out',
               `  ${String(i + 1).padStart(2, '0')}  ${p.name.padEnd(14)} ${p.status.padEnd(11)} ${p.stack
-                .slice(0, 2)
+                .slice(0, 3)
                 .join(' · ')
                 .toLowerCase()}`
             )
           ),
-          dim("  inspect one with: project <name or number>"),
+          dim("  inspect one with: project <name or number> · try `projects | grep python`"),
         ]);
         break;
 
@@ -182,10 +196,10 @@ export default function Terminal({
           projects.find((p) => p.name.toLowerCase().includes(rest) && rest.length > 1) ??
           (/^\d+$/.test(query) ? projects[Number(query) - 1] : undefined);
         if (!found) {
-          await print([line('err', `no system matching "${rest}". try 'projects' for the index.`)]);
+          await emit([line('err', `no system matching "${rest}". try 'projects' for the index.`)]);
           break;
         }
-        await print([
+        await emit([
           line('sys', `${found.name.toUpperCase()} — ${found.label}`),
           out(found.description),
           dim('  problem ▸ ' + found.problem),
@@ -200,18 +214,18 @@ export default function Terminal({
       }
 
       case 'skills':
-        await print([
+        await emit([
           line('sys', 'CAPABILITY MAP'),
           ...skillAreas.map((area) => out(`  ${(area.name + ' ').padEnd(11, '·')} ${area.tools.join(' · ')}`)),
         ]);
         break;
 
       case 'stack':
-        await print([out('python · fastapi · rag/llm pipelines · react · automation · sql')]);
+        await emit([out('python · fastapi · rag/llm pipelines · react · automation · sql')]);
         break;
 
       case 'experience':
-        await print(
+        await emit(
           journey.flatMap((entry) => [
             line('accent', `  ${entry.period}`),
             out(`  ${entry.title}`),
@@ -222,7 +236,7 @@ export default function Terminal({
         break;
 
       case 'education':
-        await print([
+        await emit([
           out(`${education.degree} — ${education.school}`),
           dim(`  ${education.period}`),
         ]);
@@ -247,7 +261,7 @@ export default function Terminal({
         };
         const target = map[rest];
         if (target === '__room__') {
-          await print([line('ok', 'entering 3d cutaway room →')]);
+          await emit([line('ok', 'entering 3d cutaway room →')]);
           await sleep(320);
           if (mountedRef.current) {
             onClose();
@@ -256,21 +270,142 @@ export default function Terminal({
           break;
         }
         if (!target) {
-          await print([line('err', `unknown section "${rest}". try: work, capabilities, journey, playground, contact, room`)]);
+          await emit([line('err', `unknown section "${rest}". try: work, capabilities, journey, playground, contact, room`)]);
           break;
         }
-        await print([line('ok', `navigating → ${target} …`)]);
+        await emit([line('ok', `navigating → ${target} …`)]);
         await sleep(320);
         if (mountedRef.current) {
           onClose();
-          // Let the parent release the scroll lock before gliding there.
           window.setTimeout(() => scrollToSection(target), 90);
         }
         break;
       }
 
+      case 'play': {
+        if (!rest || rest === 'toggle') {
+          const on = roomAudio.toggle();
+          const st = roomAudio.getSnapshot();
+          await emit([
+            line('ok', `${on ? 'playing' : 'paused'} → ${st.track.songTitle ?? st.track.name} (${st.track.artist})`),
+          ]);
+          break;
+        }
+        if (rest === 'stop' || rest === 'pause') {
+          roomAudio.stop();
+          await emit([line('ok', 'audio paused.')]);
+          break;
+        }
+        const byNum = /^\d+$/.test(rest) ? Number(rest) : -1;
+        const idx =
+          byNum >= 0 && byNum < playlist.length
+            ? byNum
+            : playlist.findIndex(
+                (t) =>
+                  t.name.toLowerCase().includes(rest) ||
+                  (t.songTitle ?? '').toLowerCase().includes(rest) ||
+                  t.artist.toLowerCase().includes(rest)
+              );
+        if (idx < 0) {
+          await emit([line('err', `track "${rest}" not found. try: play pushpak, play pankh, play knock`)]);
+          break;
+        }
+        roomAudio.setTrack(idx);
+        const t = playlist[idx];
+        await emit([line('ok', `spinning ${t.songTitle ?? t.name} — ${t.artist} ▶`)]);
+        break;
+      }
+
+      case 'vibe': {
+        const vibeMap: Record<string, { idx: number; label: string }> = {
+          cyan: { idx: 0, label: 'Cyber Cyan' },
+          cyber: { idx: 0, label: 'Cyber Cyan' },
+          matrix: { idx: 1, label: 'Matrix Green' },
+          green: { idx: 1, label: 'Matrix Green' },
+          sunset: { idx: 2, label: 'Sunset Ember' },
+          ember: { idx: 2, label: 'Sunset Ember' },
+        };
+        const chosen = vibeMap[rest];
+        if (!chosen) {
+          await emit([line('err', `unknown vibe "${rest}". try: vibe cyan | vibe matrix | vibe sunset`)]);
+          break;
+        }
+        focusStudio.setVibeIdx(chosen.idx);
+        await emit([line('ok', `3d studio vibe set → ${chosen.label}`)]);
+        break;
+      }
+
+      case 'mode': {
+        if (rest === 'focus' || rest === 'pomodoro') {
+          focusStudio.startFocus();
+          await emit([line('ok', 'focus studio 25:00 started — ambient synth engaged.')]);
+        } else if (rest === 'break' || rest === 'dj') {
+          focusStudio.startBreak();
+          await emit([line('ok', 'break mode 05:00 — vinyl spinning.')]);
+        } else if (rest === 'dark' || rest === 'night') {
+          focusStudio.setNightMode(true);
+          focusStudio.setLampsOn(false);
+          await emit([line('ok', '3d night lights-out mode enabled ☾')]);
+        } else if (rest === 'normal' || rest === 'day' || rest === 'stop') {
+          focusStudio.stopFocus();
+          focusStudio.setNightMode(false);
+          focusStudio.setLampsOn(true);
+          await emit([line('ok', 'studio mode restored to baseline.')]);
+        } else {
+          await emit([line('err', `unknown mode "${rest}". try: mode focus | break | dark | normal`)]);
+        }
+        break;
+      }
+
+      case 'ping': {
+        achievements.unlock('secret_cmd');
+        const target = rest || 'lakshya';
+        const ist = new Date().toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true,
+        });
+        await emit([
+          line('sys', `PING ${target}.os (Asia/Kolkata IST) 56(84) bytes`),
+          out(`  64 bytes from in-west.lakshya.os: icmp_seq=1 ttl=58 time=14.2 ms`),
+          out(`  64 bytes from python-ai-node:   icmp_seq=2 ttl=58 time=11.8 ms`),
+          accent(`  local clock: ${ist} IST · status: ${profile.availability.toUpperCase()}`),
+          link('  → mailto:lakshyadharkar@gmail.com', `mailto:${profile.email}`),
+        ]);
+        break;
+      }
+
+      case 'achievements':
+      case 'passport':
+      case 'badges': {
+        const snap = achievements.getSnapshot();
+        const unlockedSet = new Set(snap.unlocked);
+        await emit([
+          line('sys', `EXPLORER PASSPORT — ${snap.unlocked.length}/${ACHIEVEMENTS.length} UNLOCKED`),
+          ...ACHIEVEMENTS.map((a) =>
+            line(
+              unlockedSet.has(a.id) ? 'ok' : 'dim',
+              `  ${unlockedSet.has(a.id) ? '[✓]' : '[ ]'} ${a.title.padEnd(32)} ${a.hint}`
+            )
+          ),
+        ]);
+        break;
+      }
+
+      case 'snake':
+        achievements.unlock('secret_cmd');
+        setMiniGame('snake');
+        break;
+
+      case 'typing':
+        achievements.unlock('secret_cmd');
+        setMiniGame('typing');
+        break;
+
       case 'contact':
-        await print([
+        await emit([
           line('sys', 'CHANNELS'),
           link('  email    ' + profile.email, `mailto:${profile.email}`),
           link('  github   github.com/Httpslakshya', profile.github),
@@ -281,36 +416,36 @@ export default function Terminal({
 
       case 'github':
         window.open(profile.github, '_blank');
-        await print([line('ok', 'opening github →')]);
+        await emit([line('ok', 'opening github →')]);
         break;
 
       case 'linkedin':
         window.open(profile.linkedin, '_blank');
-        await print([line('ok', 'opening linkedin →')]);
+        await emit([line('ok', 'opening linkedin →')]);
         break;
 
       case 'resume':
       case 'cv':
         window.open(profile.resume, '_blank');
-        await print([line('ok', 'opening resume pdf →')]);
+        await emit([line('ok', 'opening resume pdf →')]);
         break;
 
       case 'email':
         window.location.href = `mailto:${profile.email}`;
-        await print([line('ok', 'drafting mail to ' + profile.email + ' →')]);
+        await emit([line('ok', 'drafting mail to ' + profile.email + ' →')]);
         break;
 
       case 'whoami':
-        await print([out('guest — but the interesting process on this machine is lakshya. try \'about\'.')]);
+        await emit([out("guest — but the interesting process on this machine is lakshya. try 'about'.")]);
         break;
 
       case 'pwd':
-        await print([out('/home/lakshya/portfolio')]);
+        await emit([out('/home/lakshya/portfolio')]);
         break;
 
       case 'top':
       case 'htop':
-        await print([
+        await emit([
           line('sys', 'PROCESSES — lakshya.os'),
           out('  PID  PROCESS              CPU   STATUS'),
           out('  001  kiln-consensus       12%   verified (95%)'),
@@ -325,7 +460,8 @@ export default function Terminal({
 
       case 'chai':
       case 'coffee':
-        await print([
+        achievements.unlock('secret_cmd');
+        await emit([
           out('      ( ('),
           out('       ) )'),
           out('    ..........'),
@@ -337,11 +473,11 @@ export default function Terminal({
         break;
 
       case 'joke':
-        await print([out(JOKES[Math.floor(Math.random() * JOKES.length)])]);
+        await emit([out(JOKES[Math.floor(Math.random() * JOKES.length)])]);
         break;
 
       case 'hire':
-        await print([
+        await emit([
           line('sys', 'SMART MOVE.'),
           out('lakshya is currently open to selected opportunities.'),
           link('  → lakshyadharkar@gmail.com', `mailto:${profile.email}`),
@@ -350,13 +486,15 @@ export default function Terminal({
         break;
 
       case 'matrix': {
+        achievements.unlock('matrix_mode');
+        achievements.unlock('secret_cmd');
         const glyph = () => {
           const chars = 'アイウエオカキクケコサシスセソ01<>/#$%&';
           let row = '';
           for (let i = 0; i < 46; i++) row += chars[Math.floor(Math.random() * chars.length)];
           return row;
         };
-        await print([
+        await emit([
           ...Array.from({ length: 8 }, () => line('ok', glyph())),
           dim('wake up, guest. the portfolio is built on python.'),
         ]);
@@ -364,7 +502,7 @@ export default function Terminal({
       }
 
       case 'socials':
-        await print([
+        await emit([
           link('  github    github.com/Httpslakshya', profile.github),
           link('  linkedin  /in/lakshya-dharkar', profile.linkedin),
           link('  chess     chess.com/member/theycallmelakshya', profile.chess),
@@ -373,14 +511,14 @@ export default function Terminal({
         break;
 
       case 'theme':
-        await print([
+        await emit([
           out('theme: phosphor-on-obsidian.'),
-          dim('changing it would violate the aesthetic. try \'matrix\' instead.'),
+          dim("changing it would violate the aesthetic. try 'matrix' instead."),
         ]);
         break;
 
       case 'neofetch':
-        await print([
+        await emit([
           line('accent', '  ██╗     ██╗    ' + 'guest@lakshya'),
           line('accent', '  ██║     ██║    ' + '──────────────────────'),
           line('accent', '  ██║     ██║    ' + 'role    python dev · ai engineer'),
@@ -392,17 +530,17 @@ export default function Terminal({
         break;
 
       case 'sudo':
-        await print([line('err', 'guest is not in the sudoers file. this incident will be reported to no one.')]);
+        achievements.unlock('secret_cmd');
+        await emit([line('err', 'guest is not in the sudoers file. this incident will be reported to no one.')]);
         break;
 
       case 'ai':
       case 'cosmo': {
-        // `cosmo <sub>` — live telemetry + direct control of the companion.
         if (args[0]) {
           const rt = cosmoRuntime;
           const sub = args[0];
           if (sub === 'help') {
-            await print([
+            await emit([
               line('sys', 'COSMO COMMANDS'),
               out('  cosmo status      state · mood · location'),
               out('  cosmo locate      where he is right now'),
@@ -416,17 +554,17 @@ export default function Terminal({
               out('  cosmo wake        wake him up'),
             ]);
           } else if (sub === 'status') {
-            await print([
+            await emit([
               line('sys', `COSMO — ${rt.state === 'sleeping' ? 'LOW POWER' : 'LIVE'}`),
               out(`  ${rt.state === 'sleeping' ? 'sleeping' : 'online'} // ${rt.state} // ${rt.location}`),
               out(`  activity ${rt.activity}`),
             ]);
           } else if (sub === 'locate') {
-            await print([out(`location: ${rt.location} — he’s around there somewhere.`)]);
+            await emit([out(`location: ${rt.location} — he’s around there somewhere.`)]);
           } else if (sub === 'mood') {
-            await print([out(`mood: ${rt.mood}`)]);
+            await emit([out(`mood: ${rt.mood}`)]);
           } else if (sub === 'animation') {
-            await print([out(`animation: ${currentPose()}`)]);
+            await emit([out(`animation: ${currentPose()}`)]);
           } else if (sub === 'roam' || sub === 'wake' || sub === 'sleep' || sub === 'stop' || sub === 'follow') {
             window.dispatchEvent(new CustomEvent('cosmo:cmd', { detail: sub }));
             const ack: Record<string, string> = {
@@ -436,15 +574,15 @@ export default function Terminal({
               stop: 'cosmo: holding position →',
               follow: 'cosmo: cursor-follow engaged →',
             };
-            await print([line('ok', ack[sub])]);
+            await emit([line('ok', ack[sub])]);
           } else {
-            await print([
+            await emit([
               line('err', `unknown cosmo command: ${sub}. try help, status, locate, mood, animation, roam, follow, stop, sleep, wake.`),
             ]);
           }
           break;
         }
-        await print([
+        await emit([
           line('sys', 'ASSISTANT MODULE — ONLINE'),
           out('COSMO is hovering in the corner, watching this terminal.'),
           out('try: cosmo status · cosmo roam · cosmo help'),
@@ -458,18 +596,18 @@ export default function Terminal({
       }
 
       case 'rm':
-        await print([line('err', `rm: cannot remove '${rest || '/'}': this portfolio is load-bearing.`)]);
+        await emit([line('err', `rm: cannot remove '${rest || '/'}': this portfolio is load-bearing.`)]);
         break;
 
       case 'ls':
-        await print([out('about.txt   projects/   skills.txt   3d-room/   resume.pdf   secrets/')]);
+        await emit([out('about.txt   projects/   skills.txt   3d-room/   resume.pdf   secrets/')]);
         break;
 
       case 'room':
       case '3d':
       case '3d-room':
       case 'studio':
-        await print([
+        await emit([
           line('sys', 'LAKSHYA.OS // 3D SPACE'),
           out('mounting dark cutaway room — pc workstation, chess table, vinyl turntable & cosmo.'),
           line('ok', 'entering interactive 3d room →'),
@@ -482,24 +620,24 @@ export default function Terminal({
         break;
 
       case 'cat':
-        if (rest.startsWith('about')) await print([out(profile.intro)]);
+        if (rest.startsWith('about')) await emit([out(profile.intro)]);
         else if (rest.startsWith('skills') || rest.startsWith('stack'))
-          await print([out('python · fastapi · rag/llm · react · automation · sql')]);
-        else if (rest.startsWith('secrets')) await print([line('err', 'cat: secrets/: permission denied (nice try)')]);
-        else if (rest.startsWith('resume')) await print([line('ok', "opening resume → (or run 'resume')")]);
-        else await print([line('err', `cat: ${rest || ''}: no such file`)]);
+          await emit([out('python · fastapi · rag/llm · react · automation · sql')]);
+        else if (rest.startsWith('secrets')) await emit([line('err', 'cat: secrets/: permission denied (nice try)')]);
+        else if (rest.startsWith('resume')) await emit([line('ok', "opening resume → (or run 'resume')")]);
+        else await emit([line('err', `cat: ${rest || ''}: no such file`)]);
         break;
 
       case 'history':
-        await print([...history.map((h, i) => dim(`  ${String(i + 1).padStart(3)}  ${h}`))]);
+        await emit([...history.map((h, i) => dim(`  ${String(i + 1).padStart(3)}  ${h}`))]);
         break;
 
       case 'echo':
-        await print([out(args.join(' '))]);
+        await emit([out(args.join(' '))]);
         break;
 
       case 'date':
-        await print([out(new Date().toString())]);
+        await emit([out(new Date().toString())]);
         break;
 
       case 'clear':
@@ -510,16 +648,50 @@ export default function Terminal({
       case 'exit':
       case 'quit':
       case 'close':
-        await print([line('ok', 'closing interface …')]);
+        await emit([line('ok', 'closing interface …')]);
         await sleep(260);
         if (mountedRef.current) onClose();
         break;
 
       default: {
         const suggestion = Object.keys(COMMAND_HINTS).find((c) => c.startsWith(cmd[0] ?? '') && c !== cmd);
-        await print([
+        await emit([
           line('err', `command not found: ${cmd}${suggestion ? ` — did you mean '${suggestion}'?` : ". try 'help'."}`),
         ]);
+      }
+    }
+  };
+
+  const runCommand = async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    push(line('in', trimmed));
+    setHistory((prev) => [...prev.filter((h) => h !== trimmed), trimmed]);
+    setHistoryIndex(-1);
+    focusStudio.pushTerminalLog(trimmed);
+    window.dispatchEvent(new CustomEvent('cosmo:term'));
+
+    // Chained execution (`;` or `&&`) and pipe filtering (`| grep <pattern>`)
+    const segments = trimmed.split(/\s*(?:;|&&)\s*/).filter(Boolean);
+    for (const seg of segments) {
+      if (!mountedRef.current) break;
+      const pipeParts = seg.split('|').map((s) => s.trim());
+      if (pipeParts.length > 1) {
+        const collected: Line[] = [];
+        await executeSegment(pipeParts[0], async (batch) => {
+          collected.push(...batch);
+        });
+        let filtered = collected;
+        for (const stage of pipeParts.slice(1)) {
+          const m = stage.match(/^grep\s+(.+)$/i);
+          if (m) {
+            const needle = m[1].replace(/^['"]|['"]$/g, '').toLowerCase();
+            filtered = filtered.filter((l) => l.text.toLowerCase().includes(needle));
+          }
+        }
+        await print(filtered.length ? filtered : [line('dim', '  (no matching lines)')]);
+      } else {
+        await executeSegment(seg, print);
       }
     }
   };
@@ -567,7 +739,7 @@ export default function Terminal({
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) focus();
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !miniGameRef.current) onClose();
     };
     window.addEventListener('focusin', trap);
     window.addEventListener('keydown', onKey);
@@ -649,7 +821,7 @@ export default function Terminal({
     }
   };
 
-  const quick = ['help', 'projects', 'skills', 'room', 'neofetch', 'ai'];
+  const quick = ['help', 'projects', 'room', 'achievements', 'ping lakshya', 'snake', 'typing'];
 
   return (
     <div
@@ -674,33 +846,51 @@ export default function Terminal({
         </header>
 
         <div className="terminal-body" ref={bodyRef} data-lenis-prevent>
-          {lines.map((l) =>
-            l.href ? (
-              <p key={l.id} className={`t-line t-${l.kind}`}>
-                <a href={l.href} target="_blank" rel="noreferrer">
-                  {l.text}
-                </a>
-              </p>
-            ) : (
-              <p key={l.id} className={`t-line t-${l.kind}`}>
-                {l.text || ' '}
-              </p>
-            )
-          )}
-          <form onSubmit={submit}>
-            <span className="t-prompt">{PROMPT}</span>
-            <input
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="off"
-              aria-label="Terminal input"
-              placeholder={lines.length > 4 ? '' : 'try: help'}
+          {miniGame === 'snake' ? (
+            <TerminalSnakeGame
+              onExit={(score) => {
+                setMiniGame(null);
+                push(line('ok', `snake session ended — final score: ${score}`));
+              }}
             />
-          </form>
+          ) : miniGame === 'typing' ? (
+            <TerminalTypingGame
+              onExit={(summary) => {
+                setMiniGame(null);
+                push(line('ok', `typing test finished (${summary})`));
+              }}
+            />
+          ) : (
+            <>
+              {lines.map((l) =>
+                l.href ? (
+                  <p key={l.id} className={`t-line t-${l.kind}`}>
+                    <a href={l.href} target="_blank" rel="noreferrer">
+                      {l.text}
+                    </a>
+                  </p>
+                ) : (
+                  <p key={l.id} className={`t-line t-${l.kind}`}>
+                    {l.text || ' '}
+                  </p>
+                )
+              )}
+              <form onSubmit={submit}>
+                <span className="t-prompt">{PROMPT}</span>
+                <input
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={onKeyDown}
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  aria-label="Terminal input"
+                  placeholder={lines.length > 4 ? '' : 'try: help'}
+                />
+              </form>
+            </>
+          )}
         </div>
 
         <div className="terminal-quick">

@@ -16,6 +16,7 @@ import Playground from './components/Playground';
 import Contact from './components/Contact';
 import Terminal from './components/Terminal';
 import Cosmo from './components/Cosmo';
+import StudioOverlay from './components/StudioOverlay';
 
 const Room3D = lazy(() => import('./components/Room3D'));
 
@@ -96,6 +97,7 @@ export default function App() {
         onCommandConsumed={() => setTerminal((t) => ({ ...t, command: undefined }))}
       />
       <Cosmo booted={booted} />
+      <StudioOverlay />
       {roomOpen && (
         <Suspense fallback={null}>
           <Room3D open={roomOpen} onClose={() => setRoomOpen(false)} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -7,13 +7,14 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Chess } from 'chess.js';
 import {
   ArrowUpRight,
   BatteryCharging,
   Bot,
   ChevronRight,
+  Compass,
   Disc3,
+  HelpCircle,
   Lamp,
   MessageSquare,
   Monitor,
@@ -23,13 +24,17 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Timer,
   X,
 } from 'lucide-react';
 import { gsap, lockScroll } from '../lib/motion';
-import { londonFen, playlist, projects } from '../data/portfolio';
+import { playlist, projects } from '../data/portfolio';
 import { useUI } from '../lib/uiContext';
 import { openCosmo } from './Cosmo';
 import { roomAudio } from '../services/roomAudio';
+import { achievements } from '../services/achievements';
+import { chessStore, FEN_TO_GLYPH, type ChessMoveRecord } from '../services/chessStore';
+import { focusStudio } from '../services/focusStore';
 import '../styles/room3d.css';
 
 type CameraPresetKey = 'overview' | 'pc' | 'chess' | 'music' | 'bed';
@@ -57,6 +62,64 @@ const RGB_VIBES = [
 const FEATURED_VINYL_INDICES = [0, 1, 3] as const;
 const CHESS_SQ_SIZE = 0.052;
 
+interface TourStep {
+  preset: CameraPresetKey;
+  cosmo: CosmoSpot;
+  durationSec: number;
+  title: string;
+  caption: string;
+}
+
+const TOUR_STEPS: TourStep[] = [
+  {
+    preset: 'overview',
+    cosmo: 'dock',
+    durationSec: 10,
+    title: '01 // OVERVIEW',
+    caption: 'Welcome to Lakshya’s dark cutaway workspace — AI engineering, chess & DHH vinyls.',
+  },
+  {
+    preset: 'pc',
+    cosmo: 'pc',
+    durationSec: 13,
+    title: '02 // WORKSTATION & MATRIX',
+    caption: 'Dual monitors stream live telemetry & shipped projects — send COSMO here to go full Matrix.',
+  },
+  {
+    preset: 'chess',
+    cosmo: 'chess',
+    durationSec: 13,
+    title: '03 // LONDON SYSTEM TABLE',
+    caption: 'Challenge COSMO in chess — every move syncs live between the 3D table and 2D page.',
+  },
+  {
+    preset: 'music',
+    cosmo: 'music',
+    durationSec: 14,
+    title: '04 // VINYL & AUDIO-REACTIVE HEX',
+    caption: 'Records spin on the gramophone while the hex panels pulse to the beat and COSMO dances.',
+  },
+  {
+    preset: 'bed',
+    cosmo: 'dock',
+    durationSec: 10,
+    title: '05 // LATE-NIGHT MODE',
+    caption: 'Toggle Night Lights-Out or start a 25-minute Focus Sprint with COSMO anytime.',
+  },
+];
+
+type HotspotId = 'monitors' | 'pc' | 'cosmo' | 'dock' | 'chess' | 'gramophone' | 'bed';
+
+const HOTSPOT_DEFS: { id: HotspotId; label: string }[] = [
+  { id: 'monitors', label: 'Projects' },
+  { id: 'pc', label: 'Hack PC' },
+  { id: 'cosmo', label: 'COSMO' },
+  { id: 'dock', label: 'Dock' },
+  { id: 'chess', label: 'Play Chess' },
+  { id: 'gramophone', label: 'Spin Vinyl' },
+  { id: 'bed', label: 'Night Mode' },
+];
+
 type InteractiveTag =
   | { kind: 'monitor'; label: string; cursor: string }
   | { kind: 'pc'; label: string; cursor: string }
@@ -69,29 +132,14 @@ type InteractiveTag =
   | { kind: 'hex'; label: string; cursor: string }
   | { kind: 'bed'; label: string; cursor: string };
 
-interface ChessMoveEvent {
-  from: string;
-  to: string;
-  color: 'w' | 'b';
-  captured?: string;
-  inCheck?: boolean;
-  gameOver?: 'w_win' | 'b_win' | 'draw';
-}
+const COLOR_TYPE_MAP = new Map<string, string>();
+void COLOR_TYPE_MAP;
 
-const FEN_TO_GLYPH: Record<string, string> = {
-  k: '♚',
-  q: '♛',
-  r: '♜',
-  b: '♝',
-  n: '♞',
-  p: '♟',
-  K: '♔',
-  Q: '♕',
-  R: '♖',
-  B: '♗',
-  N: '♘',
-  P: '♙',
-};
+function formatClockMMSS(totalSec: number): string {
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 function squareToRankFile(sq: string): { rank: number; file: number } {
   return {
@@ -174,6 +222,17 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   const { openCase } = useUI();
   const mountRef = useRef<HTMLDivElement>(null);
 
+  const audioSnap = useSyncExternalStore(roomAudio.subscribe, roomAudio.getSnapshot);
+  const studioSnap = useSyncExternalStore(focusStudio.subscribe, focusStudio.getSnapshot);
+  const chessSnap = useSyncExternalStore(chessStore.subscribe, chessStore.getSnapshot);
+  const passportSnap = useSyncExternalStore(achievements.subscribe, achievements.getSnapshot);
+
+  const isPlaying = audioSnap.playing;
+  const activeTrackIdx = audioSnap.trackIndex;
+  const vibeIdx = studioSnap.vibeIdx;
+  const lampsOn = studioSnap.lampsOn;
+  const nightMode = studioSnap.nightMode;
+
   const [progress, setProgress] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -181,56 +240,134 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
   const [drawer, setDrawer] = useState<'projects' | 'chess' | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{ label: string; cursor: string; x: number; y: number } | null>(null);
 
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [activeTrackIdx, setActiveTrackIdx] = useState(0);
   const [cosmoSpot, setCosmoSpot] = useState<CosmoSpot>('chess');
   const [cosmoBarOpen, setCosmoBarOpen] = useState(false);
-  const [lampsOn, setLampsOn] = useState(true);
-  const [nightMode, setNightMode] = useState(false);
-  const [vibeIdx, setVibeIdx] = useState(0);
+  const [hotspotsOn, setHotspotsOn] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStepIdx, setTourStepIdx] = useState(0);
 
   // Refs synced to the Three.js render loop
   const playingRef = useRef(false);
+  const audioModeRef = useRef(audioSnap.mode);
   const cosmoSpotRef = useRef<CosmoSpot>('chess');
   const drawerRef = useRef<'projects' | 'chess' | null>(null);
   const lampsOnRef = useRef(true);
   const nightModeRef = useRef(false);
   const vibeIdxRef = useRef(0);
+  const focusPhaseRef = useRef(studioSnap.phase);
+  const focusSecondsRef = useRef(studioSnap.secondsLeft);
+  const terminalFeedRef = useRef(studioSnap.terminalFeed);
+  const passportCountRef = useRef(passportSnap.unlocked.length);
+  const activeProjIdxRef = useRef(studioSnap.activeProjectIdx);
+  const audioTitleRef = useRef(audioSnap.track.songTitle ?? audioSnap.track.name);
+  const hotspotsOnRef = useRef(false);
+  const hotspotPinRefs = useRef<Record<HotspotId, HTMLButtonElement | null>>({
+    monitors: null,
+    pc: null,
+    cosmo: null,
+    dock: null,
+    chess: null,
+    gramophone: null,
+    bed: null,
+  });
+
   const hoveredVinylRef = useRef<string | null>(null);
   const cosmoWaveRef = useRef(0);
   const cosmoFlipRef = useRef(0);
-  const cosmoChessGestureRef = useRef(0); // reaches over chessboard when playing/opening chess
+  const cosmoChessGestureRef = useRef(0);
   const cosmoChessMoodRef = useRef<'neutral' | 'happy' | 'oops'>('neutral');
   const cosmoChessMoodTimerRef = useRef(0);
   const pointerNdcRef = useRef({ x: 0, y: 0 });
   const movePresetRef = useRef<((key: CameraPresetKey) => void) | null>(null);
   const playVinylAnimRef = useRef<((idx: number) => void) | null>(null);
-  const applyChessMove3DRef = useRef<((move: ChessMoveEvent) => void) | null>(null);
-  const resetChessBoard3DRef = useRef<(() => void) | null>(null);
+  const syncChessBoard3DRef = useRef<
+    ((board: ReturnType<typeof chessStore.getBoard>, lastEvent: ChessMoveRecord | null) => void) | null
+  >(null);
 
   useEffect(() => {
     playingRef.current = isPlaying;
-  }, [isPlaying]);
+    audioModeRef.current = audioSnap.mode;
+    audioTitleRef.current = audioSnap.track.songTitle ?? audioSnap.track.name;
+  }, [isPlaying, audioSnap.mode, audioSnap.track]);
+
   useEffect(() => {
     cosmoSpotRef.current = cosmoSpot;
-  }, [cosmoSpot]);
+    if (open && cosmoSpot === 'pc') {
+      achievements.unlock('matrix_mode');
+    }
+  }, [open, cosmoSpot]);
+
   useEffect(() => {
     drawerRef.current = drawer;
   }, [drawer]);
+
   useEffect(() => {
     lampsOnRef.current = lampsOn;
-  }, [lampsOn]);
-  useEffect(() => {
     nightModeRef.current = nightMode;
-  }, [nightMode]);
-  useEffect(() => {
     vibeIdxRef.current = vibeIdx;
-  }, [vibeIdx]);
+    focusPhaseRef.current = studioSnap.phase;
+    focusSecondsRef.current = studioSnap.secondsLeft;
+    terminalFeedRef.current = studioSnap.terminalFeed;
+    activeProjIdxRef.current = studioSnap.activeProjectIdx;
+  }, [lampsOn, nightMode, vibeIdx, studioSnap]);
+
+  useEffect(() => {
+    passportCountRef.current = passportSnap.unlocked.length;
+  }, [passportSnap.unlocked.length]);
+
+  useEffect(() => {
+    hotspotsOnRef.current = hotspotsOn;
+  }, [hotspotsOn]);
+
+  // Unlock studio badge on entry & follow Focus phase transitions
+  useEffect(() => {
+    if (!open) return;
+    achievements.unlock('studio_3d');
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (studioSnap.phase === 'focus') {
+      setCosmoSpot('pc');
+    } else if (studioSnap.phase === 'break') {
+      setCosmoSpot('music');
+    }
+  }, [open, studioSnap.phase]);
+
+  // Sync shared 2D <-> 3D chess moves live
+  useEffect(() => {
+    if (!open || !loaded) return;
+    syncChessBoard3DRef.current?.(chessStore.getBoard(), chessSnap.lastEvent);
+  }, [open, loaded, chessSnap.revision, chessSnap.lastEvent]);
+
+  // 60s Guided Room Tour controller
+  useEffect(() => {
+    if (!open || !tourActive) return;
+    const step = TOUR_STEPS[tourStepIdx];
+    if (!step) {
+      setTourActive(false);
+      return;
+    }
+    movePresetRef.current?.(step.preset);
+    setCosmoSpot(step.cosmo);
+    if (step.preset === 'music' && !roomAudio.getSnapshot().playing) {
+      playVinylAnimRef.current?.(0);
+    }
+    const timer = window.setTimeout(() => {
+      if (tourStepIdx + 1 < TOUR_STEPS.length) {
+        setTourStepIdx((i) => i + 1);
+      } else {
+        setTourActive(false);
+        movePresetRef.current?.('overview');
+      }
+    }, step.durationSec * 1000);
+    return () => window.clearTimeout(timer);
+  }, [open, tourActive, tourStepIdx]);
 
   useEffect(() => {
     if (!open) {
-      roomAudio.stop();
-      setIsPlaying(false);
+      setTourActive(false);
+      setHotspotsOn(false);
       return;
     }
     lockScroll(true);
@@ -238,6 +375,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (drawer) setDrawer(null);
+        else if (tourActive) setTourActive(false);
         else onClose();
       } else if (e.key === '1') movePresetRef.current?.('overview');
       else if (e.key === '2') movePresetRef.current?.('pc');
@@ -246,10 +384,11 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       else if (e.key === '5') movePresetRef.current?.('bed');
       else if (e.key.toLowerCase() === 'c') setCosmoSpot((s) => (s === 'dock' ? 'chess' : 'dock'));
       else if (e.key.toLowerCase() === 'f') cosmoFlipRef.current = 1.0;
-      else if (e.key.toLowerCase() === 'l') setLampsOn((v) => !v);
+      else if (e.key.toLowerCase() === 'l') focusStudio.setLampsOn(!focusStudio.getSnapshot().lampsOn);
+      else if (e.key.toLowerCase() === 'h' || e.key === '?') setHotspotsOn((h) => !h);
       else if (e.key === ' ') {
         e.preventDefault();
-        setIsPlaying(roomAudio.toggle());
+        roomAudio.toggle();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -257,7 +396,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       window.removeEventListener('keydown', onKey);
       lockScroll(false);
     };
-  }, [open, drawer, onClose]);
+  }, [open, drawer, tourActive, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -379,9 +518,11 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     const hexPanels: THREE.Mesh[] = [];
     const lampEmissives: THREE.MeshStandardMaterial[] = [];
 
-    // 3D Chess pieces state synced with RoomMiniChess
+    // 3D Chess pieces state synced cleanly with shared chessStore (2D <-> 3D)
     interface ChessPiece3D {
       obj: THREE.Object3D;
+      pieceColor: 'w' | 'b';
+      pieceType: string;
       initRank: number;
       initFile: number;
       rank: number;
@@ -392,6 +533,8 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       hopTimer: number;
     }
     const chessPieces3D: ChessPiece3D[] = [];
+    const hotspotAnchors = new Map<HotspotId, THREE.Vector3>();
+    const projTmp = new THREE.Vector3();
 
     // Cosmo flight waypoints
     const cosmoWaypoints: Record<CosmoSpot, { pos: THREE.Vector3; yaw: number }> = {
@@ -442,8 +585,129 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     };
     const matrixLeft = createMatrixScreen('COSMO://KERNEL_OVERRIDE', 3);
     const matrixRight = createMatrixScreen('ROOT@LAKSHYA.OS // TRACE_04', 11);
+    const liveLeft = createMatrixScreen('LAKSHYA.OS // TERMINAL TELEMETRY', 0);
+    const liveRight = createMatrixScreen('SHIPPED SYSTEMS // SHOWCASE', 0);
+    liveLeft.mat.emissive.setHex(0xdff8ff);
+    liveLeft.mat.emissiveIntensity = 0.85;
+    liveRight.mat.emissive.setHex(0xe8ffd6);
+    liveRight.mat.emissiveIntensity = 0.85;
     let matrixAccum = 0;
+    let liveScreenAccum = 99;
+    let lastLiveProj = -1;
     let isMatrixActive = false;
+
+    const renderLiveLeftScreen = (timeSec: number, audioLevel: number) => {
+      const { ctx, canvas, tex } = liveLeft;
+      ctx.fillStyle = '#060a10';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(131, 230, 238, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+
+      ctx.fillStyle = '#0d1520';
+      ctx.fillRect(10, 10, canvas.width - 20, 34);
+      ctx.fillStyle = '#83e6ee';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('LAKSHYA.OS // LIVE STUDIO', 22, 32);
+
+      const clk = new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      ctx.fillStyle = '#c4f96b';
+      ctx.textAlign = 'right';
+      ctx.fillText(`IST ${clk} · ${passportCountRef.current}/6 BADGES`, canvas.width - 22, 32);
+      ctx.textAlign = 'left';
+
+      const feed = terminalFeedRef.current;
+      ctx.font = '12px monospace';
+      feed.slice(-5).forEach((entry, i) => {
+        ctx.fillStyle = i === feed.slice(-5).length - 1 ? '#d7e6dc' : '#7b948e';
+        ctx.fillText(entry.slice(0, 52), 22, 74 + i * 24);
+      });
+
+      // Audio / Focus telemetry bar at bottom
+      ctx.fillStyle = 'rgba(196, 249, 107, 0.08)';
+      ctx.fillRect(22, 206, canvas.width - 44, 52);
+      ctx.strokeStyle = 'rgba(196, 249, 107, 0.25)';
+      ctx.strokeRect(22, 206, canvas.width - 44, 52);
+
+      const phaseLabel =
+        focusPhaseRef.current === 'focus'
+          ? `FOCUS SPRINT ${formatClockMMSS(focusSecondsRef.current)}`
+          : focusPhaseRef.current === 'break'
+            ? `BREAK TIME ${formatClockMMSS(focusSecondsRef.current)}`
+            : playingRef.current
+              ? `AUDIO // ${audioTitleRef.current.toUpperCase()}`
+              : 'STATUS // STANDBY · READY';
+      ctx.fillStyle = '#c4f96b';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(phaseLabel.slice(0, 38), 34, 229);
+
+      for (let b = 0; b < 18; b++) {
+        const barH = playingRef.current
+          ? Math.max(4, Math.round((0.2 + audioLevel * 0.8) * (8 + ((Math.sin(timeSec * 8 + b) + 1) * 10))))
+          : 4;
+        ctx.fillStyle = b % 2 === 0 ? '#83e6ee' : '#c4f96b';
+        ctx.fillRect(34 + b * 23, 248 - barH, 14, barH);
+      }
+      tex.needsUpdate = true;
+    };
+
+    const renderLiveRightScreen = (projIdx: number) => {
+      const p = projects[projIdx % projects.length] ?? projects[0];
+      const { ctx, canvas, tex } = liveRight;
+      ctx.fillStyle = '#070b11';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const accentHex = p.accent === 'phosphor' ? '#c4f96b' : p.accent === 'signal' ? '#83e6ee' : '#b794f4';
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+
+      ctx.fillStyle = accentHex;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`0${(projIdx % projects.length) + 1} // ${p.status} · ${p.year}`, 26, 40);
+
+      ctx.fillStyle = '#f2f6ef';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(p.name, 26, 76);
+
+      ctx.fillStyle = '#97ab9f';
+      ctx.font = '12px monospace';
+      ctx.fillText(p.label.slice(0, 44), 26, 98);
+
+      const bullet = p.highlights[0] ?? p.description;
+      const line1 = bullet.slice(0, 56);
+      const line2 = bullet.slice(56, 112);
+      ctx.fillStyle = '#d4e2d8';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`▸ ${line1}`, 26, 134);
+      if (line2) ctx.fillText(`  ${line2}`, 26, 154);
+
+      let chipX = 26;
+      ctx.font = 'bold 11px monospace';
+      for (const tech of p.stack.slice(0, 4)) {
+        const w = Math.min(130, tech.length * 7.2 + 16);
+        if (chipX + w > canvas.width - 26) break;
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(chipX, 184, w, 24);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(chipX, 184, w, 24);
+        ctx.fillStyle = accentHex;
+        ctx.fillText(tech.slice(0, 14), chipX + 8, 200);
+        chipX += w + 8;
+      }
+
+      ctx.fillStyle = '#83e6ee';
+      ctx.font = '11px monospace';
+      ctx.fillText('TAP MONITOR TO INSPECT CASE STUDY  [AUTO-ROTATING]', 26, 250);
+      tex.needsUpdate = true;
+    };
 
     const stepMatrixScreen = (scr: ReturnType<typeof createMatrixScreen>, timeSec: number) => {
       const { ctx, canvas, cols, drops, tex, title } = scr;
@@ -512,9 +776,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
     } | null = null;
 
     const triggerVinylSequence = (idx: number) => {
-      setActiveTrackIdx(idx);
       roomAudio.setTrack(idx);
-      setIsPlaying(true);
 
       const rec = vinylRecords.find((r) => r.idx === idx);
       if (!rec || !gramRecord) return;
@@ -544,58 +806,84 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 
     playVinylAnimRef.current = triggerVinylSequence;
 
-    // 3D Chess Board Sync Helpers
-    applyChessMove3DRef.current = (move: ChessMoveEvent) => {
-      const fromRF = squareToRankFile(move.from);
-      const toRF = squareToRankFile(move.to);
-
-      // Hide any captured piece currently on target square
-      const victim = chessPieces3D.find((p) => p.obj.visible && p.rank === toRF.rank && p.file === toRF.file);
-      if (victim) {
-        victim.obj.visible = false;
-        victim.rank = -1;
-        victim.file = -1;
+    // 3D Chess Board Sync Helpers (driven by shared 2D <-> 3D chessStore)
+    syncChessBoard3DRef.current = (board, lastEvent) => {
+      if (!chessPieces3D.length) return;
+      const targets: { rank: number; file: number; color: 'w' | 'b'; type: string }[] = [];
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const sq = board[r]?.[f];
+          if (sq) {
+            targets.push({ rank: 7 - r, file: f, color: sq.color, type: sq.type });
+          }
+        }
       }
 
-      // Move active piece to target square with a smooth arc hop
-      const mover = chessPieces3D.find((p) => p.obj.visible && p.rank === fromRF.rank && p.file === fromRF.file);
-      if (mover) {
-        mover.rank = toRF.rank;
-        mover.file = toRF.file;
-        const xz = rankFileToLocalXZ(toRF.rank, toRF.file);
-        mover.targetX = xz.x;
-        mover.targetZ = xz.z;
-        mover.hopTimer = 1.0;
-      }
+      const usedPieces = new Set<ChessPiece3D>();
+      const matchedTargets = new Set<number>();
 
-      // Cosmo physically reacts when he plays a move or sees check/checkmate
-      if (move.color === 'b') {
-        cosmoChessGestureRef.current = 1.0;
-      }
-      if (move.gameOver === 'b_win' || move.inCheck) {
-        cosmoChessMoodRef.current = 'happy';
-        cosmoChessMoodTimerRef.current = 2.0;
-        cosmoWaveRef.current = 1.0;
-      } else if (move.gameOver === 'w_win') {
-        cosmoChessMoodRef.current = 'oops';
-        cosmoChessMoodTimerRef.current = 2.5;
-      }
-    };
+      // Pass 1: Keep already-aligned pieces stationary
+      targets.forEach((tgt, idx) => {
+        const stay = chessPieces3D.find(
+          (p) =>
+            !usedPieces.has(p) &&
+            p.pieceColor === tgt.color &&
+            p.pieceType === tgt.type &&
+            p.rank === tgt.rank &&
+            p.file === tgt.file
+        );
+        if (stay) {
+          usedPieces.add(stay);
+          matchedTargets.add(idx);
+          stay.obj.visible = true;
+        }
+      });
 
-    resetChessBoard3DRef.current = () => {
+      // Pass 2: Pair relocated pieces (smooth hop for the latest destination square)
+      const movedTo = lastEvent ? squareToRankFile(lastEvent.to) : null;
+      targets.forEach((tgt, idx) => {
+        if (matchedTargets.has(idx)) return;
+        const candidate =
+          chessPieces3D.find(
+            (p) => !usedPieces.has(p) && p.obj.visible && p.pieceColor === tgt.color && p.pieceType === tgt.type
+          ) ?? chessPieces3D.find((p) => !usedPieces.has(p) && p.pieceColor === tgt.color && p.pieceType === tgt.type);
+        if (candidate) {
+          usedPieces.add(candidate);
+          candidate.obj.visible = true;
+          candidate.rank = tgt.rank;
+          candidate.file = tgt.file;
+          const xz = rankFileToLocalXZ(tgt.rank, tgt.file);
+          candidate.targetX = xz.x;
+          candidate.targetZ = xz.z;
+          const isJustMoved = movedTo && movedTo.rank === tgt.rank && movedTo.file === tgt.file;
+          if (isJustMoved) {
+            candidate.hopTimer = 1.0;
+          } else {
+            candidate.obj.position.set(xz.x, candidate.baseY, xz.z);
+          }
+        }
+      });
+
+      // Pass 3: Hide captured pieces
       for (const p of chessPieces3D) {
-        p.rank = p.initRank;
-        p.file = p.initFile;
-        const xz = rankFileToLocalXZ(p.initRank, p.initFile);
-        p.targetX = xz.x;
-        p.targetZ = xz.z;
-        p.obj.position.set(xz.x, p.baseY, xz.z);
-        p.obj.visible = true;
-        p.hopTimer = 0;
+        if (!usedPieces.has(p)) {
+          p.obj.visible = false;
+          p.rank = -1;
+          p.file = -1;
+        }
       }
-      cosmoChessMoodRef.current = 'neutral';
-      cosmoChessMoodTimerRef.current = 0;
-      cosmoChessGestureRef.current = 0.8;
+
+      if (lastEvent) {
+        if (lastEvent.color === 'b') cosmoChessGestureRef.current = 1.0;
+        if (lastEvent.gameOver === 'b_win' || lastEvent.inCheck) {
+          cosmoChessMoodRef.current = 'happy';
+          cosmoChessMoodTimerRef.current = 2.0;
+          cosmoWaveRef.current = 1.0;
+        } else if (lastEvent.gameOver === 'w_win') {
+          cosmoChessMoodRef.current = 'oops';
+          cosmoChessMoodTimerRef.current = 2.5;
+        }
+      }
     };
 
     const loader = new GLTFLoader();
@@ -686,8 +974,11 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             const parts = child.name.split('_');
             const rank = Number(parts[2]);
             const file = Number(parts[3]);
+            const pieceChar = parts[4];
             chessPieces3D.push({
               obj: child,
+              pieceColor: pieceChar === pieceChar.toUpperCase() ? 'w' : 'b',
+              pieceType: pieceChar.toLowerCase(),
               initRank: rank,
               initFile: file,
               rank,
@@ -746,6 +1037,44 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         });
 
         scene.add(model);
+        model.updateWorldMatrix(true, true);
+
+        // Anchor 3D positions for Touch Hotspots (?)
+        const getCenter = (names: string[], yOffset: number) => {
+          const acc = new THREE.Vector3();
+          let count = 0;
+          const v = new THREE.Vector3();
+          for (const nm of names) {
+            const o = model.getObjectByName(nm);
+            if (o) {
+              o.getWorldPosition(v);
+              acc.add(v);
+              count += 1;
+            }
+          }
+          if (!count) return null;
+          acc.divideScalar(count);
+          acc.y += yOffset;
+          return acc;
+        };
+        const setAnchor = (id: HotspotId, names: string[], yOff: number) => {
+          const p = getCenter(names, yOff);
+          if (p) hotspotAnchors.set(id, p);
+        };
+        setAnchor('monitors', ['monitor_left', 'monitor_right'], 0.24);
+        setAnchor('pc', ['pc_tower'], 0.34);
+        setAnchor('dock', ['cosmo_dock'], 0.28);
+        setAnchor('chess', ['chess_board'], 0.16);
+        setAnchor('gramophone', ['gramophone'], 0.36);
+        setAnchor('bed', ['bed'], 0.38);
+
+        // Apply live dual-monitor canvases immediately & sync shared 2D/3D chess state
+        renderLiveLeftScreen(0, 0);
+        renderLiveRightScreen(activeProjIdxRef.current);
+        if (monitorLeftMesh) monitorLeftMesh.material = liveLeft.mat;
+        if (monitorRightMesh) monitorRightMesh.material = liveRight.mat;
+        syncChessBoard3DRef.current?.(chessStore.getBoard(), null);
+
         setProgress(100);
         setLoaded(true);
       },
@@ -822,15 +1151,15 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         cosmoWaveRef.current = 1.0;
         openCosmo('Hey COSMO! What are you up to in your room?');
       } else if (tag.kind === 'gramophone') {
-        setIsPlaying(roomAudio.toggle());
+        roomAudio.toggle();
       } else if (tag.kind === 'vinyl') {
         triggerVinylSequence(tag.index);
       } else if (tag.kind === 'lamp') {
-        setLampsOn((v) => !v);
+        focusStudio.setLampsOn(!lampsOnRef.current);
       } else if (tag.kind === 'hex') {
-        setVibeIdx((v) => (v + 1) % RGB_VIBES.length);
+        focusStudio.setVibeIdx(vibeIdxRef.current + 1);
       } else if (tag.kind === 'bed') {
-        setNightMode((n) => !n);
+        focusStudio.setNightMode(!nightModeRef.current);
       }
     };
 
@@ -1126,15 +1455,16 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
         rec.obj.position.x += (targetX - rec.obj.position.x) * Math.min(1, dt * 12);
       }
 
-      // 7. Smooth live lighting state + Green Matrix PC screens when Cosmo visits PC Setup
-      const cosmoAtPc = cosmoSpotRef.current === 'pc';
+      // 7. Live dual monitors + Green Matrix when COSMO visits PC or Focus sprint is active
+      const energy = roomAudio.getAudioEnergy(t);
+      const cosmoAtPc = cosmoSpotRef.current === 'pc' || focusPhaseRef.current === 'focus';
       if (cosmoAtPc !== isMatrixActive) {
         isMatrixActive = cosmoAtPc;
-        if (monitorLeftMesh && origScreenMatL) {
-          monitorLeftMesh.material = isMatrixActive ? matrixLeft.mat : origScreenMatL;
+        if (monitorLeftMesh) {
+          monitorLeftMesh.material = isMatrixActive ? matrixLeft.mat : liveLeft.mat;
         }
-        if (monitorRightMesh && origScreenMatR) {
-          monitorRightMesh.material = isMatrixActive ? matrixRight.mat : origScreenMatR;
+        if (monitorRightMesh) {
+          monitorRightMesh.material = isMatrixActive ? matrixRight.mat : liveRight.mat;
         }
       }
       if (isMatrixActive) {
@@ -1144,26 +1474,49 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           stepMatrixScreen(matrixLeft, t);
           stepMatrixScreen(matrixRight, t + 1.5);
         }
+      } else {
+        liveScreenAccum += dt;
+        const projIdx =
+          activeProjIdxRef.current > 0
+            ? activeProjIdxRef.current
+            : Math.floor(t / 5.5) % projects.length;
+        if (liveScreenAccum >= 0.35 || projIdx !== lastLiveProj) {
+          liveScreenAccum = 0;
+          lastLiveProj = projIdx;
+          renderLiveLeftScreen(t, energy.level);
+          renderLiveRightScreen(projIdx);
+        }
       }
 
       const vibe = RGB_VIBES[vibeIdxRef.current];
-      const nightFactor = nightModeRef.current ? 0.42 : 1.0;
+      const focusDim = focusPhaseRef.current === 'focus' ? 0.65 : 1.0;
+      const nightFactor = (nightModeRef.current ? 0.42 : 1.0) * focusDim;
       const lampFactor = lampsOnRef.current ? 1.0 : 0.06;
 
       hemi.intensity += (0.85 * nightFactor - hemi.intensity) * Math.min(1, dt * 6);
       amberLight.intensity += (1.4 * lampFactor - amberLight.intensity) * Math.min(1, dt * 8);
       bedLight.intensity += ((nightModeRef.current ? 1.25 : 0.95) * lampFactor - bedLight.intensity) * Math.min(1, dt * 8);
 
+      const audioBoost = playingRef.current && audioModeRef.current === 'track' ? energy.bass * 0.65 : 0;
       tmpColor.setHex(isMatrixActive ? 0x4dff6a : vibe.c1);
       pcLight.color.lerp(tmpColor, Math.min(1, dt * 6));
+      pcLight.intensity += (1.05 + audioBoost - pcLight.intensity) * Math.min(1, dt * 10);
       tmpColor.setHex(isMatrixActive ? 0x1fbf4b : vibe.c2);
       magLight.color.lerp(tmpColor, Math.min(1, dt * 6));
+      magLight.intensity += (0.8 + audioBoost * 0.8 - magLight.intensity) * Math.min(1, dt * 10);
 
+      // Audio-reactive Hex Wall Panels
       hexPanels.forEach((panel, idx) => {
         const m = panel.material as THREE.MeshStandardMaterial;
-        const targetHex = idx % 2 === 0 ? vibe.c1 : vibe.c2;
+        const targetHex = isMatrixActive ? 0x4dff6a : idx % 2 === 0 ? vibe.c1 : vibe.c2;
         tmpColor.setHex(targetHex);
         m.emissive.lerp(tmpColor, Math.min(1, dt * 6));
+        const band = idx % 2 === 0 ? energy.bass : energy.mid;
+        const baseStrength = nightModeRef.current ? 0.65 : 0.92;
+        const targetEmissive = playingRef.current
+          ? baseStrength + band * (audioModeRef.current === 'track' ? 1.55 : 0.45)
+          : baseStrength;
+        m.emissiveIntensity += (targetEmissive - m.emissiveIntensity) * Math.min(1, dt * 14);
       });
 
       lampEmissives.forEach((mat) => {
@@ -1182,6 +1535,36 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       for (const o of wallEastObjs) o.visible = showEast;
 
       controls.update();
+
+      // 9. Project 3D Touch Hotspots when `?` toggle is active
+      if (hotspotsOnRef.current && container) {
+        const cw = container.clientWidth;
+        const ch = container.clientHeight;
+        if (cosmoNode) {
+          hotspotAnchors.set(
+            'cosmo',
+            new THREE.Vector3(cosmoNode.position.x, cosmoNode.position.y + 0.34, cosmoNode.position.z)
+          );
+        }
+        for (const def of HOTSPOT_DEFS) {
+          const pin = hotspotPinRefs.current[def.id];
+          const anchor = hotspotAnchors.get(def.id);
+          if (!pin || !anchor) continue;
+          projTmp.copy(anchor).project(camera);
+          const sx = (projTmp.x * 0.5 + 0.5) * cw;
+          const sy = (-projTmp.y * 0.5 + 0.5) * ch;
+          const outOfView = projTmp.z > 1 || sx < 24 || sx > cw - 24 || sy < 72 || sy > ch - 72;
+          if (outOfView) {
+            pin.style.opacity = '0';
+            pin.style.pointerEvents = 'none';
+          } else {
+            pin.style.opacity = '1';
+            pin.style.pointerEvents = 'auto';
+            pin.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
+        }
+      }
+
       composer.render();
     };
     animate();
@@ -1206,6 +1589,12 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
       matrixLeft.mat.dispose();
       matrixRight.tex.dispose();
       matrixRight.mat.dispose();
+      liveLeft.tex.dispose();
+      liveLeft.mat.dispose();
+      liveRight.tex.dispose();
+      liveRight.mat.dispose();
+      void origScreenMatL;
+      void origScreenMatR;
       albumTextures.forEach((t) => t.dispose());
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -1229,10 +1618,42 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 
   if (!open) return null;
 
-  const activeTrack = playlist[activeTrackIdx] ?? playlist[0];
+  const activeTrack = audioSnap.track;
+  const tourStep = TOUR_STEPS[tourStepIdx] ?? TOUR_STEPS[0];
+
+  const handleHotspotClick = (id: HotspotId) => {
+    setHotspotsOn(false);
+    if (id === 'monitors') {
+      movePresetRef.current?.('pc');
+      setDrawer('projects');
+    } else if (id === 'pc') {
+      movePresetRef.current?.('pc');
+      setCosmoSpot('pc');
+    } else if (id === 'cosmo') {
+      cosmoWaveRef.current = 1.0;
+      openCosmo('Hey COSMO! Show me around Lakshya’s 3D room.');
+    } else if (id === 'dock') {
+      setCosmoSpot('dock');
+    } else if (id === 'chess') {
+      movePresetRef.current?.('chess');
+      setCosmoSpot('chess');
+      setDrawer('chess');
+    } else if (id === 'gramophone') {
+      movePresetRef.current?.('music');
+      roomAudio.toggle();
+    } else if (id === 'bed') {
+      movePresetRef.current?.('bed');
+      focusStudio.setNightMode(!nightMode);
+    }
+  };
 
   return (
-    <div className="room3d-overlay" role="dialog" aria-modal="true" aria-label="Interactive 3D Room">
+    <div
+      className={`room3d-overlay ${studioSnap.phase === 'focus' ? 'is-focus-dim' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Interactive 3D Room"
+    >
       <div
         className="room3d-canvas-wrap"
         ref={mountRef}
@@ -1262,6 +1683,25 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </div>
         )}
 
+        {loaded && hotspotsOn && (
+          <div className="room3d-hotspots-layer" aria-label="3D room interactive hotspots">
+            {HOTSPOT_DEFS.map((def) => (
+              <button
+                key={def.id}
+                ref={(el) => {
+                  hotspotPinRefs.current[def.id] = el;
+                }}
+                type="button"
+                className="room3d-hotspot-pin"
+                onClick={() => handleHotspotClick(def.id)}
+              >
+                <i />
+                <span>{def.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="room3d-top">
           <div className="room3d-badge">
             <i className="room3d-badge-dot" />
@@ -1286,6 +1726,30 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 
           <div className="room3d-top-actions">
             <button
+              className={`room3d-icon-btn ${tourActive ? 'is-active' : ''}`}
+              onClick={() => {
+                if (tourActive) {
+                  setTourActive(false);
+                } else {
+                  setDrawer(null);
+                  setTourStepIdx(0);
+                  setTourActive(true);
+                }
+              }}
+              title="60s Guided Room Tour"
+              aria-label="Toggle 60s guided tour"
+            >
+              <Compass size={15} />
+            </button>
+            <button
+              className={`room3d-icon-btn ${hotspotsOn ? 'is-active' : ''}`}
+              onClick={() => setHotspotsOn((h) => !h)}
+              title="Toggle 3D Tap Hotspots (?)"
+              aria-label="Toggle hotspots"
+            >
+              <HelpCircle size={15} />
+            </button>
+            <button
               className={`room3d-icon-btn ${cosmoSpot === 'dock' ? 'is-active' : ''}`}
               onClick={() => setCosmoSpot((s) => (s === 'dock' ? 'chess' : 'dock'))}
               title="Send COSMO to Charging Dock (C)"
@@ -1295,7 +1759,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             </button>
             <button
               className="room3d-icon-btn"
-              onClick={() => setVibeIdx((v) => (v + 1) % RGB_VIBES.length)}
+              onClick={() => focusStudio.setVibeIdx(vibeIdx + 1)}
               title={`RGB Vibe: ${RGB_VIBES[vibeIdx].name}`}
               aria-label="Cycle RGB vibe"
             >
@@ -1303,7 +1767,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             </button>
             <button
               className={`room3d-icon-btn ${lampsOn ? 'is-active' : ''}`}
-              onClick={() => setLampsOn((v) => !v)}
+              onClick={() => focusStudio.setLampsOn(!lampsOn)}
               title="Toggle Warm Lamps (L)"
               aria-label="Toggle lamps"
             >
@@ -1311,7 +1775,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             </button>
             <button
               className={`room3d-icon-btn ${nightMode ? 'is-active' : ''}`}
-              onClick={() => setNightMode((n) => !n)}
+              onClick={() => focusStudio.setNightMode(!nightMode)}
               title="Toggle Night Mode"
               aria-label="Toggle night mode"
             >
@@ -1325,65 +1789,128 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </div>
         </div>
 
-        {/* COSMO collapsible interactive action bar (collapsed by default; no Dance button) */}
-        <div className={`room3d-cosmo-bar ${cosmoBarOpen ? 'is-open' : ''}`} aria-label="COSMO actions">
-          <button
-            className="room3d-cosmo-toggle"
-            onClick={() => setCosmoBarOpen((o) => !o)}
-            aria-expanded={cosmoBarOpen}
-            aria-label="Toggle COSMO controls"
+        {/* Left HUD stack: COSMO action bar + Studio Focus Sprint pill */}
+        <div className="room3d-subbar">
+          <div className={`room3d-cosmo-bar ${cosmoBarOpen ? 'is-open' : ''}`} aria-label="COSMO actions">
+            <button
+              className="room3d-cosmo-toggle"
+              onClick={() => setCosmoBarOpen((o) => !o)}
+              aria-expanded={cosmoBarOpen}
+              aria-label="Toggle COSMO controls"
+            >
+              <Bot size={12} />
+              <span>COSMO</span>
+              <ChevronRight size={12} className="room3d-cosmo-chev" />
+            </button>
+            {cosmoBarOpen && (
+              <div className="room3d-cosmo-options">
+                <button
+                  className={`room3d-cosmo-btn ${cosmoSpot === 'chess' ? 'is-active' : ''}`}
+                  onClick={() => setCosmoSpot('chess')}
+                >
+                  Chess
+                </button>
+                <button
+                  className={`room3d-cosmo-btn ${cosmoSpot === 'dock' ? 'is-active' : ''}`}
+                  onClick={() => setCosmoSpot('dock')}
+                >
+                  Dock
+                </button>
+                <button
+                  className={`room3d-cosmo-btn ${cosmoSpot === 'pc' ? 'is-active' : ''}`}
+                  onClick={() => setCosmoSpot('pc')}
+                >
+                  <Monitor size={11} /> PC
+                </button>
+                <button
+                  className={`room3d-cosmo-btn ${cosmoSpot === 'music' ? 'is-active' : ''}`}
+                  onClick={() => setCosmoSpot('music')}
+                >
+                  <Music size={11} /> DJ
+                </button>
+                <button
+                  className="room3d-cosmo-btn"
+                  onClick={() => {
+                    cosmoFlipRef.current = 1.0;
+                  }}
+                  title="360° Backflip (F)"
+                >
+                  Flip
+                </button>
+                <button
+                  className="room3d-cosmo-btn"
+                  onClick={() => {
+                    cosmoWaveRef.current = 1.0;
+                    openCosmo('Hey COSMO! Show me around Lakshya’s 3D room.');
+                  }}
+                >
+                  <MessageSquare size={11} /> Chat
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            className={`room3d-focus-pill ${studioSnap.phase !== 'idle' ? `is-${studioSnap.phase}` : ''}`}
+            aria-label="Focus Studio Timer"
           >
-            <Bot size={12} />
-            <span>COSMO</span>
-            <ChevronRight size={12} className="room3d-cosmo-chev" />
-          </button>
-          {cosmoBarOpen && (
-            <div className="room3d-cosmo-options">
+            <button
+              type="button"
+              className="room3d-focus-main"
+              onClick={() => {
+                if (studioSnap.phase === 'idle') focusStudio.startFocus();
+                else focusStudio.stopFocus();
+              }}
+              title="Toggle 25/5 Pomodoro Focus with COSMO"
+            >
+              <Timer size={12} />
+              <span>
+                {studioSnap.phase === 'idle'
+                  ? 'FOCUS 25:00'
+                  : `${studioSnap.phase.toUpperCase()} ${formatClockMMSS(studioSnap.secondsLeft)}`}
+              </span>
+            </button>
+            {studioSnap.phase === 'focus' && (
               <button
-                className={`room3d-cosmo-btn ${cosmoSpot === 'chess' ? 'is-active' : ''}`}
-                onClick={() => setCosmoSpot('chess')}
+                type="button"
+                className="room3d-focus-skip"
+                onClick={() => focusStudio.startBreak()}
+                title="Switch to 5m DJ Break"
               >
-                Chess
+                Break
               </button>
-              <button
-                className={`room3d-cosmo-btn ${cosmoSpot === 'dock' ? 'is-active' : ''}`}
-                onClick={() => setCosmoSpot('dock')}
-              >
-                Dock
-              </button>
-              <button
-                className={`room3d-cosmo-btn ${cosmoSpot === 'pc' ? 'is-active' : ''}`}
-                onClick={() => setCosmoSpot('pc')}
-              >
-                <Monitor size={11} /> PC
-              </button>
-              <button
-                className={`room3d-cosmo-btn ${cosmoSpot === 'music' ? 'is-active' : ''}`}
-                onClick={() => setCosmoSpot('music')}
-              >
-                <Music size={11} /> DJ
-              </button>
-              <button
-                className="room3d-cosmo-btn"
-                onClick={() => {
-                  cosmoFlipRef.current = 1.0;
-                }}
-                title="360° Backflip (F)"
-              >
-                Flip
-              </button>
-              <button
-                className="room3d-cosmo-btn"
-                onClick={() => {
-                  cosmoWaveRef.current = 1.0;
-                  openCosmo('Hey COSMO! Show me around Lakshya’s 3D room.');
-                }}
-              >
-                <MessageSquare size={11} /> Chat
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+
+        {tourActive && (
+          <div className="room3d-tour-banner" role="region" aria-label="Guided 3D room tour">
+            <div className="room3d-tour-meta">
+              <span>{tourStep.title}</span>
+              <div className="room3d-tour-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (tourStepIdx + 1 < TOUR_STEPS.length) setTourStepIdx((i) => i + 1);
+                    else {
+                      setTourActive(false);
+                      movePresetRef.current?.('overview');
+                    }
+                  }}
+                >
+                  Next →
+                </button>
+                <button type="button" onClick={() => setTourActive(false)} aria-label="Stop tour">
+                  Stop
+                </button>
+              </div>
+            </div>
+            <p>{tourStep.caption}</p>
+            <div className="room3d-tour-progress">
+              <i style={{ width: `${((tourStepIdx + 1) / TOUR_STEPS.length) * 100}%` }} />
+            </div>
+          </div>
+        )}
 
         {drawer === 'projects' && (
           <aside className="room3d-drawer" aria-label="Monitor Projects">
@@ -1397,11 +1924,15 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
               </button>
             </div>
             <div className="room3d-proj-list">
-              {projects.map((p) => (
+              {projects.map((p, idx) => (
                 <button
                   key={p.id}
-                  className="room3d-proj-item"
-                  onClick={() => openCase(p)}
+                  className={`room3d-proj-item ${studioSnap.activeProjectIdx === idx ? 'is-shown' : ''}`}
+                  onMouseEnter={() => focusStudio.setActiveProjectIdx(idx)}
+                  onClick={() => {
+                    focusStudio.setActiveProjectIdx(idx);
+                    openCase(p);
+                  }}
                 >
                   <div>
                     <strong>{p.name}</strong>
@@ -1414,13 +1945,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
           </aside>
         )}
 
-        {drawer === 'chess' && (
-          <RoomMiniChess
-            onClose={() => setDrawer(null)}
-            onMove={(ev) => applyChessMove3DRef.current?.(ev)}
-            onReset={() => resetChessBoard3DRef.current?.()}
-          />
-        )}
+        {drawer === 'chess' && <RoomMiniChess onClose={() => setDrawer(null)} />}
 
         <div className="room3d-bottom">
           <div className="room3d-hints">
@@ -1431,7 +1956,7 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
               <b>COSMO (F)</b> Flip / Wave
             </span>
             <span>
-              <b>DOCK (C)</b> {cosmoSpot === 'dock' ? 'Charging' : 'Summon'}
+              <b>?</b> Hotspots
             </span>
             <span>
               <b>HEX / LAMP</b> Lights
@@ -1462,13 +1987,25 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
             <div className={`room3d-now-playing ${isPlaying ? 'is-spinning' : ''}`}>
               <img src={activeTrack.src} alt={activeTrack.name} />
               <div className="room3d-now-meta">
-                <span>{isPlaying ? 'NOW SPINNING' : 'ON TURNTABLE'}</span>
-                <strong>{activeTrack.songTitle ? `${activeTrack.songTitle} · ${activeTrack.name}` : activeTrack.name}</strong>
-                <small>{activeTrack.artist}</small>
+                <span>
+                  {audioSnap.mode === 'ambient'
+                    ? 'FOCUS AMBIENT'
+                    : isPlaying
+                      ? 'NOW SPINNING'
+                      : 'ON TURNTABLE'}
+                </span>
+                <strong>
+                  {audioSnap.mode === 'ambient'
+                    ? 'Lofi Synth Studio Loop'
+                    : activeTrack.songTitle
+                      ? `${activeTrack.songTitle} · ${activeTrack.name}`
+                      : activeTrack.name}
+                </strong>
+                <small>{audioSnap.mode === 'ambient' ? 'COSMO Focus Soundscape' : activeTrack.artist}</small>
               </div>
               <button
                 className="room3d-audio-btn"
-                onClick={() => setIsPlaying(roomAudio.toggle())}
+                onClick={() => roomAudio.toggle()}
                 aria-label={isPlaying ? 'Pause vinyl' : 'Play vinyl'}
               >
                 {isPlaying ? <Pause size={14} /> : <Play size={14} />}
@@ -1489,102 +2026,29 @@ export default function Room3D({ open, onClose }: { open: boolean; onClose: () =
 }
 
 /* ------------------------------------------------------------------ */
-/* In-Room Playable Mini Chess vs COSMO (London System)               */
+/* In-Room Playable Mini Chess vs COSMO (Synced 2D <-> 3D)            */
 /* ------------------------------------------------------------------ */
 
-function RoomMiniChess({
-  onClose,
-  onMove,
-  onReset,
-}: {
-  onClose: () => void;
-  onMove: (ev: ChessMoveEvent) => void;
-  onReset: () => void;
-}) {
-  const gameRef = useRef(new Chess(londonFen));
-  const [fen, setFen] = useState(londonFen);
+function RoomMiniChess({ onClose }: { onClose: () => void }) {
+  const chessSnap = useSyncExternalStore(chessStore.subscribe, chessStore.getSnapshot);
   const [selected, setSelected] = useState<string | null>(null);
-  const [status, setStatus] = useState('YOUR MOVE · WHITE');
 
-  const board = useMemo(() => gameRef.current.board(), [fen]);
+  const board = useMemo(() => chessStore.getBoard(), [chessSnap.fen]);
   const legalTargets = useMemo(
-    () =>
-      selected
-        ? gameRef.current.moves({ square: selected as never, verbose: true }).map((m) => m.to)
-        : [],
-    [selected, fen]
+    () => (selected ? chessStore.legalTargets(selected) : []),
+    [selected, chessSnap.fen]
   );
 
-  const reset = () => {
-    gameRef.current = new Chess(londonFen);
-    setFen(gameRef.current.fen());
-    setSelected(null);
-    setStatus('LONDON SYSTEM · YOUR MOVE');
-    onReset();
-  };
-
   const onSquare = (sq: string) => {
-    const game = gameRef.current;
-    if (game.isGameOver() || game.turn() !== 'w') return;
+    if (chessSnap.isGameOver || chessSnap.turn !== 'w') return;
 
-    if (selected && legalTargets.includes(sq as never)) {
-      try {
-        const moveObj = game.move({ from: selected, to: sq, promotion: 'q' });
-        setFen(game.fen());
-        setSelected(null);
-        const wOver = game.isGameOver()
-          ? game.isCheckmate()
-            ? 'w_win'
-            : 'draw'
-          : undefined;
-        onMove({
-          from: moveObj.from,
-          to: moveObj.to,
-          color: 'w',
-          captured: moveObj.captured,
-          inCheck: game.inCheck(),
-          gameOver: wOver,
-        });
-        if (wOver) {
-          setStatus(wOver === 'w_win' ? 'CHECKMATE — YOU WIN' : 'DRAW');
-          return;
-        }
-        setStatus('COSMO THINKING…');
-        window.setTimeout(() => {
-          const moves = game.moves();
-          if (!moves.length) return;
-          const forcing = game.moves({ verbose: true }).filter((m) => m.captured || m.san.includes('+'));
-          const pick = forcing.length
-            ? forcing[Math.floor(Math.random() * forcing.length)].san
-            : moves[Math.floor(Math.random() * moves.length)];
-          const replyObj = game.move(pick);
-          setFen(game.fen());
-          const bOver = game.isGameOver()
-            ? game.isCheckmate()
-              ? 'b_win'
-              : 'draw'
-            : undefined;
-          onMove({
-            from: replyObj.from,
-            to: replyObj.to,
-            color: 'b',
-            captured: replyObj.captured,
-            inCheck: game.inCheck(),
-            gameOver: bOver,
-          });
-          if (bOver) {
-            setStatus(bOver === 'b_win' ? 'CHECKMATE — COSMO WINS' : 'DRAW');
-          } else {
-            setStatus(game.inCheck() ? 'CHECK! YOUR MOVE' : 'YOUR MOVE · WHITE');
-          }
-        }, 380);
-        return;
-      } catch {
-        setSelected(null);
-      }
+    if (selected && legalTargets.includes(sq)) {
+      chessStore.playUserMove(selected, sq);
+      setSelected(null);
+      return;
     }
 
-    const piece = game.get(sq as never);
+    const piece = chessStore.getPiece(sq);
     if (piece && piece.color === 'w') setSelected(sq);
     else setSelected(null);
   };
@@ -1593,7 +2057,7 @@ function RoomMiniChess({
     <aside className="room3d-drawer" aria-label="Play Chess with COSMO">
       <div className="room3d-drawer-head">
         <div>
-          <span>CHESS CORNER // LONDON SYSTEM</span>
+          <span>CHESS CORNER // SYNCED WITH 2D BOARD</span>
           <h3>You vs COSMO</h3>
         </div>
         <button className="room3d-drawer-close" onClick={onClose} aria-label="Close chess panel">
@@ -1605,14 +2069,15 @@ function RoomMiniChess({
           row.map((sq, c) => {
             const name = 'abcdefgh'[c] + (8 - r);
             const isSel = selected === name;
-            const isHint = legalTargets.includes(name as never);
+            const isHint = legalTargets.includes(name);
+            const isLast = chessSnap.lastMove?.from === name || chessSnap.lastMove?.to === name;
             const glyph = sq ? FEN_TO_GLYPH[sq.color === 'w' ? sq.type.toUpperCase() : sq.type] : '';
             return (
               <button
                 key={name}
                 className={`room3d-mini-sq ${(r + c) % 2 === 0 ? 'is-light' : 'is-dark'}${isSel ? ' is-sel' : ''}${
                   isHint ? ' is-hint' : ''
-                }`}
+                }${isLast ? ' is-last' : ''}`}
                 onClick={() => onSquare(name)}
                 aria-label={name}
               >
@@ -1623,8 +2088,14 @@ function RoomMiniChess({
         )}
       </div>
       <div className="room3d-chess-status">
-        <span>{status}</span>
-        <button className="room3d-chess-reset" onClick={reset}>
+        <span>{chessSnap.status.text}</span>
+        <button
+          className="room3d-chess-reset"
+          onClick={() => {
+            setSelected(null);
+            chessStore.reset('london');
+          }}
+        >
           <RotateCcw size={11} style={{ display: 'inline', marginRight: 4 }} />
           Reset
         </button>

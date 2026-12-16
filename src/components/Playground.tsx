@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useGSAP } from '@gsap/react';
-import { ArrowUpRight } from 'lucide-react';
-import { Chess } from 'chess.js';
+import { ArrowUpRight, Pause, Play, Volume2 } from 'lucide-react';
 import { gsap, maskRevealLines, prefersReducedMotion, revealChildren, scrambleIn } from '../lib/motion';
-import { londonFen, playlist, profile } from '../data/portfolio';
+import { playlist, profile } from '../data/portfolio';
 import { openCosmo } from './Cosmo';
 import { POSES } from '../services/cosmoAnimation';
+import { roomAudio } from '../services/roomAudio';
+import { chessStore, FEN_TO_GLYPH } from '../services/chessStore';
+import PipelinePlayground from './PipelinePlayground';
 
 export default function Playground() {
   const rootRef = useRef<HTMLElement>(null);
@@ -53,21 +55,30 @@ export default function Playground() {
 
         <PlaylistDeck />
         <ChessStudy />
+        <PipelinePlayground />
       </div>
     </section>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Playlist deck — what’s on rotation, draggable, auto-cycling          */
+/* Playlist deck — synced live with 3D gramophone audio               */
 /* ------------------------------------------------------------------ */
 
 function PlaylistDeck() {
+  const audioSnap = useSyncExternalStore(roomAudio.subscribe, roomAudio.getSnapshot);
   const [active, setActive] = useState(2);
   const rootRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<number | null>(null);
   const dragging = useRef(false);
   const hoverRef = useRef(false);
+
+  // Follow track switches made from 3D Room or Terminal
+  useEffect(() => {
+    if (audioSnap.playing && audioSnap.mode === 'track') {
+      setActive(audioSnap.trackIndex);
+    }
+  }, [audioSnap.playing, audioSnap.mode, audioSnap.trackIndex]);
 
   const offsetFor = (index: number) => {
     let offset = index - active;
@@ -82,10 +93,10 @@ function PlaylistDeck() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!dragging.current && !hoverRef.current && !document.hidden) move(1);
-    }, 2100); // short hold between steps — the deck feels like it flows
+      if (!dragging.current && !hoverRef.current && !document.hidden && !audioSnap.playing) move(1);
+    }, 2400);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [audioSnap.playing]);
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (dragStart.current === null) return;
@@ -95,10 +106,28 @@ function PlaylistDeck() {
     if (Math.abs(distance) > 35) move(distance < 0 ? 1 : -1);
   };
 
+  const toggleTrack = (index: number) => {
+    setActive(index);
+    if (audioSnap.playing && audioSnap.mode === 'track' && audioSnap.trackIndex === index) {
+      roomAudio.toggle();
+    } else {
+      roomAudio.setTrack(index);
+    }
+  };
+
   return (
     <div className="playlist-carousel" ref={rootRef} data-reveal data-cosmo-zone="playlist">
       <div className="playlist-head">
-        <span>CURRENT PLAYLIST — DHH + HIP-HOP</span>
+        <span>
+          {audioSnap.playing && audioSnap.mode === 'track' ? (
+            <>
+              <Volume2 size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
+              NOW PLAYING — {audioSnap.track.songTitle ?? audioSnap.track.name} · {audioSnap.track.artist}
+            </>
+          ) : (
+            'CURRENT PLAYLIST — DHH + HIP-HOP'
+          )}
+        </span>
         <a href={profile.spotify} target="_blank" rel="noreferrer" aria-label="Open Spotify profile" data-cursor="Listen">
           <ArrowUpRight size={17} />
         </a>
@@ -122,21 +151,44 @@ function PlaylistDeck() {
         {playlist.map((album, index) => {
           const offset = offsetFor(index);
           const distance = Math.abs(offset);
+          const isThisPlaying = audioSnap.playing && audioSnap.mode === 'track' && audioSnap.trackIndex === index;
           return (
-            <button
-              aria-label={`Show ${album.name}`}
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={`Select ${album.name}`}
               key={album.src}
               onClick={() => setActive(index)}
-              className={`playlist-card ${distance > 2 ? 'is-hidden' : ''}`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toggleTrack(index);
+                }
+              }}
+              className={`playlist-card ${distance > 2 ? 'is-hidden' : ''} ${isThisPlaying ? 'is-playing' : ''}`}
               style={{ '--offset': offset, '--distance': distance, '--order': 10 - distance } as CSSProperties}
             >
               <img draggable={false} src={album.src} alt={`${album.name} cover`} loading="lazy" width={285} height={184} />
-              <div>
-                <span>ON REPEAT</span>
-                <strong>{album.name}</strong>
-                <p>{album.artist}</p>
+              <div className="playlist-card-foot">
+                <div>
+                  <span>{album.songTitle ?? 'ON REPEAT'}</span>
+                  <strong>{album.name}</strong>
+                  <p>{album.artist}</p>
+                </div>
+                <button
+                  type="button"
+                  className={`playlist-play-btn ${isThisPlaying ? 'is-active' : ''}`}
+                  aria-label={isThisPlaying ? `Pause ${album.name}` : `Play ${album.name}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleTrack(index);
+                  }}
+                >
+                  {isThisPlaying ? <Pause size={13} /> : <Play size={13} />}
+                </button>
               </div>
-            </button>
+            </div>
           );
         })}
         <button className="deck-control previous" onClick={() => move(-1)} aria-label="Previous album">
@@ -146,194 +198,48 @@ function PlaylistDeck() {
           ›
         </button>
       </div>
-      <p className="deck-hint">Auto-playing — drag the deck, click a cover, or use the arrows.</p>
+      <p className="deck-hint">Tap Play on any cover — audio stays synced when you enter the 3D Room.</p>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Chess — the London System, playable against COSMO                    */
+/* Chess — the London System, playable against COSMO (Synced 2D <-> 3D) */
 /* ------------------------------------------------------------------ */
 
-const FEN_TO_GLYPH: Record<string, string> = {
-  k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
-  K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
-};
-
-const PIECE_VALUES: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-
-/** Material + centre control, in centipawns from white’s perspective. */
-function evaluate(game: Chess): number {
-  let score = 0;
-  for (const row of game.board()) {
-    for (const square of row) {
-      if (!square) continue;
-      const file = square.square.charCodeAt(0) - 97;
-      const rank = Number(square.square[1]) - 1;
-      const centre = 3.5 - Math.abs(file - 3.5) + (3.5 - Math.abs(rank - 3.5));
-      const bonus = centre * (square.type === 'n' ? 4 : square.type === 'p' ? 2 : 1);
-      score += (square.color === 'w' ? 1 : -1) * (PIECE_VALUES[square.type] + bonus);
-    }
-  }
-  return score;
-}
-
-/** Negamax with alpha-beta pruning. Returns score from the side to move. */
-function search(game: Chess, depth: number, alpha: number, beta: number): number {
-  if (game.isGameOver()) {
-    if (game.isCheckmate()) return -100000 - depth; // being mated sooner is worse
-    return 0;
-  }
-  if (depth === 0) return (game.turn() === 'w' ? 1 : -1) * evaluate(game);
-  let best = -Infinity;
-  for (const move of game.moves()) {
-    game.move(move);
-    const score = -search(game, depth - 1, -beta, -alpha);
-    game.undo();
-    if (score > best) best = score;
-    if (best > alpha) alpha = best;
-    if (alpha >= beta) break;
-  }
-  return best;
-}
-
-/** COSMO’s reply — depth-3 search, yielded between root moves so the
-    page never freezes, with a pinch of randomness for variety. */
-async function bestMoveAsync(game: Chess): Promise<string | null> {
-  const moves = game.moves();
-  if (!moves.length) return null;
-  let best = -Infinity;
-  let pick = moves[0];
-  for (let i = 0; i < moves.length; i++) {
-    const move = moves[i];
-    game.move(move);
-    const score = -search(game, 2, -Infinity, Infinity) + Math.random() * 10;
-    game.undo();
-    if (score > best) {
-      best = score;
-      pick = move;
-    }
-    if (i % 3 === 2) await new Promise((resolve) => window.setTimeout(resolve, 0));
-  }
-  return pick;
-}
-
-type Status = { text: string; tone: 'you' | 'cosmo' | 'end' };
-
 function ChessStudy() {
-  const gameRef = useRef(new Chess(londonFen));
-  const timerRef = useRef<number | undefined>(undefined);
-  const genRef = useRef(0); // invalidates in-flight COSMO thinking on reset/unmount
-  const [fen, setFen] = useState(londonFen);
-  const [mode, setMode] = useState<'london' | 'standard'>('london');
+  const chessSnap = useSyncExternalStore(chessStore.subscribe, chessStore.getSnapshot);
   const [selected, setSelected] = useState<string | null>(null);
-  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
-  const [captured, setCaptured] = useState<{ w: string[]; b: string[] }>({ w: [], b: [] });
-  const [status, setStatus] = useState<Status>({ text: 'YOUR MOVE — WHITE TO PLAY', tone: 'you' });
 
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
-
-  const board = useMemo(() => gameRef.current.board(), [fen]);
+  const board = useMemo(() => chessStore.getBoard(), [chessSnap.fen]);
   const legalTargets = useMemo(
-    () =>
-      selected
-        ? gameRef.current.moves({ square: selected as never, verbose: true }).map((m) => m.to)
-        : [],
-    [selected, fen]
+    () => (selected ? chessStore.legalTargets(selected) : []),
+    [selected, chessSnap.fen]
   );
 
-  /** New game — standard starting position, all 32 pieces home. */
   const reset = () => {
-    window.clearTimeout(timerRef.current);
-    genRef.current += 1;
-    gameRef.current = new Chess(); // standard start
-    setFen(gameRef.current.fen());
-    setMode('standard');
     setSelected(null);
-    setLastMove(null);
-    setCaptured({ w: [], b: [] });
-    setStatus({ text: 'NEW GAME — STANDARD START · WHITE TO PLAY', tone: 'you' });
-  };
-
-  const settle = (): boolean => {
-    const game = gameRef.current;
-    if (!game.isGameOver()) return false;
-    if (game.isCheckmate()) {
-      setStatus({
-        text: game.turn() === 'w' ? 'CHECKMATE — COSMO WINS' : 'CHECKMATE — YOU WIN',
-        tone: 'end',
-      });
-      // COSMO reacts to the result — a real character, not a widget.
-      window.dispatchEvent(
-        new CustomEvent('cosmo:react', { detail: game.turn() === 'w' ? 'subtle' : 'excited' })
-      );
-    } else {
-      setStatus({ text: 'DRAW — RESET TO RUN IT BACK', tone: 'end' });
-    }
-    return true;
-  };
-
-  const cosmoReplies = () => {
-    const game = gameRef.current;
-    const generation = genRef.current;
-    setStatus({ text: 'COSMO IS THINKING…', tone: 'cosmo' });
-    timerRef.current = window.setTimeout(async () => {
-      const reply = await bestMoveAsync(game);
-      if (generation !== genRef.current) return; // reset or unmount happened mid-think
-      if (reply) {
-        const move = game.move(reply);
-        setLastMove({ from: move.from, to: move.to });
-        if (move.captured) {
-          setCaptured((c) => ({ ...c, b: [...c.b, FEN_TO_GLYPH[move.captured!.toUpperCase()]] }));
-        }
-        setFen(game.fen());
-        if (game.inCheck()) window.dispatchEvent(new CustomEvent('cosmo:react', { detail: 'check' }));
-        else if (move.captured) window.dispatchEvent(new CustomEvent('cosmo:react', { detail: 'capture' }));
-      }
-      if (settle()) return;
-      setStatus({
-        text: game.inCheck() ? 'YOUR MOVE — YOU ARE IN CHECK' : 'YOUR MOVE — WHITE TO PLAY',
-        tone: 'you',
-      });
-    }, 300);
-  };
-
-  const playUserMove = (from: string, to: string) => {
-    const game = gameRef.current;
-    try {
-      const move = game.move({ from, to, promotion: 'q' });
-      setLastMove({ from: move.from, to: move.to });
-      if (move.captured) {
-        setCaptured((c) => ({ ...c, w: [...c.w, FEN_TO_GLYPH[move.captured!]] }));
-      }
-      setFen(game.fen());
-      setSelected(null);
-      if (move.captured) window.dispatchEvent(new CustomEvent('cosmo:react', { detail: 'capture' }));
-      if (settle()) return;
-      cosmoReplies();
-    } catch {
-      setSelected(null);
-    }
+    chessStore.reset('standard');
   };
 
   const onSquare = (square: string) => {
-    const game = gameRef.current;
-    if (game.isGameOver() || game.turn() !== 'w') return;
-    if (selected && legalTargets.includes(square as never)) {
-      playUserMove(selected, square);
+    if (chessSnap.isGameOver || chessSnap.turn !== 'w') return;
+    if (selected && legalTargets.includes(square)) {
+      chessStore.playUserMove(selected, square);
+      setSelected(null);
       return;
     }
-    const piece = game.get(square as never);
+    const piece = chessStore.getPiece(square);
     if (piece && piece.color === 'w') setSelected(square);
     else setSelected(null);
   };
 
-  const inCheck = gameRef.current.inCheck();
+  const { mode, lastMove, captured, status, inCheck, turn } = chessSnap;
 
   return (
     <div className="chess-feature" data-reveal data-cosmo-zone="chess">
       <div className="chess-copy">
-        <span>{mode === 'london' ? 'LONDON SYSTEM · MAIN LINE' : 'STANDARD GAME · YOU VS COSMO'}</span>
+        <span>{mode === 'london' ? 'LONDON SYSTEM · SYNCED WITH 3D' : 'STANDARD GAME · SYNCED WITH 3D'}</span>
         <strong>
           {mode === 'london' ? (
             <>
@@ -349,11 +255,11 @@ function ChessStudy() {
           {mode === 'london' ? (
             <>
               Quiet development, sharp ideas — a position about purposeful structure before the
-              tactics arrive. Same way I like to build. Take white; COSMO takes black.
+              tactics arrive. Moves sync live with COSMO’s 3D chess table.
             </>
           ) : (
             <>
-              Fresh board, all 32 pieces home. You take white, COSMO takes black — good luck.
+              Fresh board, all 32 pieces home. You take white, COSMO takes black — synced with 3D.
             </>
           )}
         </p>
@@ -394,11 +300,10 @@ function ChessStudy() {
         {board.flatMap((row, r) =>
           row.map((square, c) => {
             const name = 'abcdefgh'[c] + (8 - r);
-            const isTarget = legalTargets.includes(name as never);
+            const isTarget = legalTargets.includes(name);
             const isSelected = selected === name;
             const isLast = lastMove?.from === name || lastMove?.to === name;
-            const isCheckSquare =
-              square && square.type === 'k' && inCheck && square.color === gameRef.current.turn();
+            const isCheckSquare = square && square.type === 'k' && inCheck && square.color === turn;
             const glyph = square
               ? FEN_TO_GLYPH[square.color === 'w' ? square.type.toUpperCase() : square.type]
               : '';
